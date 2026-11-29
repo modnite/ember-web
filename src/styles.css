@@ -243,7 +243,9 @@ a { color: var(--primary); }
 :root[data-keyboard='open'] .composer-wrap { padding-bottom: 6px; }
 .composer { display: flex; align-items: flex-end; gap: 6px; }
 .composer .field { flex: 1; min-width: 0; background: var(--bg); border-radius: 24px; display: flex; align-items: flex-end; padding: 0 4px 0 14px; box-shadow: 0 1px 1px rgba(32, 26, 23, 0.1); border: 1px solid var(--outline-variant); }
-.composer textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; padding: 10px 0; line-height: 1.35; max-height: 140px; min-height: 44px; }
+/* WebKitGTK at fractional scaling reports an empty textarea's scrollWidth in device pixels
+   (clientWidth x DPR), which paints the themed horizontal scrollbar inside the field. Text wraps. */
+.composer textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; padding: 10px 0; line-height: 1.35; max-height: 140px; min-height: 44px; overflow-x: hidden; overflow-y: auto; }
 .composer .icon-btn { width: 44px; height: 44px; }
 .composer .send { background: var(--primary); color: var(--on-primary); }
 .composer .send:hover { background: var(--primary); filter: brightness(1.05); }
