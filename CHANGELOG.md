@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.8
+
+- The composer no longer paints a horizontal scrollbar in its text field at fractional display scaling. WebKitGTK reports an empty field's width in device pixels there, so the styled scrollbar appeared with nothing to scroll; the field hides horizontal overflow and text wraps instead.
+- A clean clone builds again. `npm run build` typechecks the Vite and Playwright configs in their own project with Node types, instead of failing with TS2591 before Vite runs.
+
 ## 0.18.7
 
 - A nudge shakes the chat whatever the system's reduced motion setting says, as the desktop app's window shake always did. On Linux WebKitGTK reports reduced motion whenever GTK animations are off (KDE setups), which hid the shake.
