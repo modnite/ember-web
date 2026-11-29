@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { roomPeer, roomTitle } from '../lib/format';
+import { isMuted } from '../lib/mute';
 import { useStore } from '../lib/store';
 import type { Room, User } from '../lib/types';
 import { Avatar, Confirm, Icon, IconButton, Sheet, Toggle } from './kit';
@@ -14,10 +15,8 @@ export function RoomInfo({ room, onClose, onLeft }: { room: Room; onClose: () =>
   const meId = me!.id;
   const isGroup = room.kind === 'group';
   const maker = room.createdBy === meId;
-  const mutedUntil = room.mutedUntil && room.mutedUntil > Date.now() ? room.mutedUntil : null;
-  const mutedLabel = mutedUntil
-    ? new Date(mutedUntil).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : '';
+  const muted = isMuted(room.mutedUntil);
+  const mutedLabel = room.mutedUntil === -1 ? 'Muted until you turn it off' : muted ? `Muted until ${new Date(room.mutedUntil!).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : '';
   const peer = roomPeer(room, meId);
   const [name, setName] = useState(room.name);
   const [adding, setAdding] = useState(false);
@@ -63,8 +62,8 @@ export function RoomInfo({ room, onClose, onLeft }: { room: Room; onClose: () =>
 
       <div style={{ marginTop: 12 }}>
         <button type="button" className="menu-item" style={{ padding: 0 }} onClick={() => setShared(true)}><Icon name="photo" />Shared pictures, files and voice</button>
-        {mutedUntil ? (
-          <button type="button" className="menu-item" style={{ padding: 0 }} onClick={() => guard(setMuted(room.id, null))}><Icon name="volumeOff" />Muted until {mutedLabel} · Unmute</button>
+        {muted ? (
+          <button type="button" className="menu-item" style={{ padding: 0 }} onClick={() => guard(setMuted(room.id, null))}><Icon name="volumeOff" />{mutedLabel} · Unmute</button>
         ) : (
           <div className="check-row" style={{ padding: '8px 4px' }}>
             <Icon name="volumeOff" />
@@ -72,6 +71,7 @@ export function RoomInfo({ room, onClose, onLeft }: { room: Room; onClose: () =>
             <button type="button" className="btn text" style={{ padding: '0 8px' }} onClick={() => guard(setMuted(room.id, Date.now() + 60 * 60_000))}>1 h</button>
             <button type="button" className="btn text" style={{ padding: '0 8px' }} onClick={() => guard(setMuted(room.id, Date.now() + 8 * 60 * 60_000))}>8 h</button>
             <button type="button" className="btn text" style={{ padding: '0 8px' }} onClick={() => guard(setMuted(room.id, Date.now() + 7 * 24 * 60 * 60_000))}>1 week</button>
+            <button type="button" className="btn text" style={{ padding: '0 8px' }} onClick={() => guard(setMuted(room.id, -1))}>Until off</button>
           </div>
         )}
         <Toggle icon="lock" title="End-to-end encrypted" sub={room.encrypted ? 'Only people in this chat can read it' : 'Switch on to seal new messages'} checked={room.encrypted} onChange={(v) => guard(useStore.getState().setupE2ee(true).then(() => import('../lib/api').then(({ api }) => api.setEncrypted(room.id, v))))} />

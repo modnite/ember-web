@@ -2,7 +2,7 @@
 
 ## 0.18.9
 
-- A chat can be muted for an hour, eight hours or a week, and unmuted from the same place. A muted chat sends no push and makes no sound or system notice, while its unread count still counts; the row shows a speaker-off icon.
+- A chat can be muted for an hour, eight hours or a week, or until you turn it off, and unmuted from the same place. A muted chat sends no push and makes no sound or system notice, while its unread count still counts; the row shows a speaker-off icon. Builds older than this one read "until you turn it off" as unmuted and keep notifying; the strict mute starts here.
 - A group's maker can hand the group to another member. Whoever holds the group is the one who can remove people; leaving still hands it on to the longest-standing member automatically.
 
 ## 0.18.8

@@ -9,6 +9,7 @@ import { desktopAttention, desktopNotify, desktopShake, desktopUnread, isSoloWin
 import { lastActivity, messagePreview } from './format';
 import { realtime, type Frame } from './realtime';
 import { playSound } from './sounds';
+import { isMuted } from './mute';
 import { noteReaction } from './emojiUse';
 import { preparePhoto } from './photo';
 import { usePrefs } from './prefs';
@@ -144,7 +145,7 @@ export const useStore = create<State>((set, get) => {
 
   function setBadge(rooms: Room[]): void {
     const n = rooms
-      .filter((r) => !r.archived && !((r.mutedUntil ?? 0) > Date.now()))
+      .filter((r) => !r.archived && !isMuted(r.mutedUntil))
       .reduce((sum, r) => sum + r.unread, 0);
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
     try {
@@ -183,7 +184,7 @@ export const useStore = create<State>((set, get) => {
           if (viewing) void api.markRead(m.roomId).catch(() => undefined);
           else {
             // A muted chat is quiet here too: no sound and no system notice, while the row still counts the message.
-            const muted = (get().rooms.find((r) => r.id === m.roomId)?.mutedUntil ?? 0) > Date.now();
+            const muted = isMuted(get().rooms.find((r) => r.id === m.roomId)?.mutedUntil);
             // A chat window of the desktop app stays quiet for what arrives: the main window already plays it.
             if (!muted && usePrefs.getState().sounds && !isSoloWindow()) playSound('message');
             if (!muted) {
@@ -269,12 +270,16 @@ export const useStore = create<State>((set, get) => {
         const roomId = String(f.roomId);
         const userId = String(f.userId);
         if (userId === s.me?.id) break;
+        // A muted chat does not shake the window, chime or buzz; the nudge still lands in the chat as a line.
+        const muted = isMuted(get().rooms.find((r) => r.id === roomId)?.mutedUntil);
         const name = get().users[userId]?.displayName ?? 'Someone';
         set((st) => ({ nudgeAt: { ...st.nudgeAt, [roomId]: Date.now() }, events: { ...st.events, [roomId]: addNudgeEvent(st.events[roomId] ?? [], userId, name, Date.now(), `ev${++tmpCounter}`) } }));
-        if (!isSoloWindow()) { playSound('nudge'); desktopShake(roomId); }
-        desktopNotify(`${name} sent a nudge`, 'Open Ember to answer.');
-        desktopAttention(true);
-        navigator.vibrate?.([120, 60, 120, 60, 200]);
+        if (!muted) {
+          if (!isSoloWindow()) { playSound('nudge'); desktopShake(roomId); }
+          desktopNotify(`${name} sent a nudge`, 'Open Ember to answer.');
+          desktopAttention(true);
+          navigator.vibrate?.([120, 60, 120, 60, 200]);
+        }
         break;
       }
       case 'contacts.changed':

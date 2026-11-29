@@ -2,6 +2,7 @@ import { EmojiText } from './EmojiText';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { searchMessages, snippet, type Hit } from '../lib/search';
 import { listTime, messagePreview, roomPeer, roomTitle } from '../lib/format';
+import { isMuted } from '../lib/mute';
 import { useStore } from '../lib/store';
 import type { Message, Room } from '../lib/types';
 import { Avatar, Confirm, Icon, IconButton, Sheet } from './kit';
@@ -16,7 +17,7 @@ const Row = memo(function Row({ room, meId, selected, typing, preview, onOpen, o
   const last = room.lastMessage;
   const mine = last?.userId === meId;
   const unread = room.unread > 0;
-  const muted = (room.mutedUntil ?? 0) > Date.now();
+  const muted = isMuted(room.mutedUntil);
   return (
     <button
       type="button"
@@ -143,7 +144,7 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
         // The desktop app adds a second choice: the chat in a window of its own.
         <Sheet title={roomTitle(menuRoom, me.id)} onClose={() => setMenuRoom(null)}>
           <button type="button" className="menu-item" onClick={() => { const r = menuRoom; setMenuRoom(null); onOpenWindow(r.id); }}><Icon name="chat" />Open in its own window</button>
-          <button type="button" className="menu-item" onClick={() => { const r = menuRoom; const muted = (r.mutedUntil ?? 0) > Date.now(); setMenuRoom(null); void setMuted(r.id, muted ? null : Date.now() + 8 * 60 * 60_000).catch((e: Error) => showToast(e.message || 'That did not work.')); }}><Icon name="volumeOff" />{(menuRoom.mutedUntil ?? 0) > Date.now() ? 'Unmute' : 'Mute for 8 hours'}</button>
+          <button type="button" className="menu-item" onClick={() => { const r = menuRoom; const muted = isMuted(r.mutedUntil); setMenuRoom(null); void setMuted(r.id, muted ? null : Date.now() + 8 * 60 * 60_000).catch((e: Error) => showToast(e.message || 'That did not work.')); }}><Icon name="volumeOff" />{isMuted(menuRoom.mutedUntil) ? 'Unmute' : 'Mute for 8 hours'}</button>
           <button type="button" className="menu-item" onClick={() => { const r = menuRoom; setMenuRoom(null); void archiveRoom(r.id, !r.archived).catch((e: Error) => showToast(e.message || 'That did not work.')); }}><Icon name="archive" />{menuRoom.archived ? 'Unarchive' : 'Archive'}</button>
         </Sheet>
       ) : menuRoom ? (
