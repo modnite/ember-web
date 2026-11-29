@@ -72,6 +72,8 @@ export interface Room {
   createdAt: number;
   /** Who made the group, the one who may remove people. */
   createdBy?: string | null;
+  /** When this chat stops being muted, in server milliseconds; null or absent means not muted. */
+  mutedUntil?: number | null;
   members: User[];
   lastMessage: Message | null;
   unread: number;

@@ -75,6 +75,10 @@ interface State {
   removeMember: (id: string, userId: string) => Promise<void>;
   leaveRoom: (id: string) => Promise<void>;
   archiveRoom: (id: string, archived: boolean) => Promise<void>;
+  /** Mute push and sound for a chat until then, or unmute with null. */
+  setMuted: (id: string, until: number | null) => Promise<void>;
+  /** Hand a group to another member; only its maker may. */
+  setOwner: (id: string, userId: string) => Promise<void>;
   setRoomAvatar: (id: string, file: Blob | null) => Promise<void>;
 
   send: (roomId: string, text: string) => Promise<void>;
@@ -139,7 +143,9 @@ export const useStore = create<State>((set, get) => {
   const visible = (): boolean => document.visibilityState === 'visible';
 
   function setBadge(rooms: Room[]): void {
-    const n = rooms.filter((r) => !r.archived).reduce((sum, r) => sum + r.unread, 0);
+    const n = rooms
+      .filter((r) => !r.archived && !((r.mutedUntil ?? 0) > Date.now()))
+      .reduce((sum, r) => sum + r.unread, 0);
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
     try {
       if (n > 0) void nav.setAppBadge?.(n);
@@ -176,13 +182,17 @@ export const useStore = create<State>((set, get) => {
         if (!mine) {
           if (viewing) void api.markRead(m.roomId).catch(() => undefined);
           else {
+            // A muted chat is quiet here too: no sound and no system notice, while the row still counts the message.
+            const muted = (get().rooms.find((r) => r.id === m.roomId)?.mutedUntil ?? 0) > Date.now();
             // A chat window of the desktop app stays quiet for what arrives: the main window already plays it.
-            if (usePrefs.getState().sounds && !isSoloWindow()) playSound('message');
-            // The desktop app: a system notice and a flashing taskbar button (the app itself stays quiet when its window is the one in use).
-            const dec = get().text(m);
-            const body = dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : dec.text;
-            desktopNotify(m.user?.displayName ?? 'Ember', messagePreview(m, body));
-            desktopAttention(false);
+            if (!muted && usePrefs.getState().sounds && !isSoloWindow()) playSound('message');
+            if (!muted) {
+              // The desktop app: a system notice and a flashing taskbar button (the app itself stays quiet when its window is the one in use).
+              const dec = get().text(m);
+              const body = dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : dec.text;
+              desktopNotify(m.user?.displayName ?? 'Ember', messagePreview(m, body));
+              desktopAttention(false);
+            }
           }
         }
         break;
@@ -524,6 +534,17 @@ export const useStore = create<State>((set, get) => {
       const { room } = await api.archiveRoom(id, archived);
       set((st) => ({ rooms: upsertRoom(st.rooms, room) }));
       setBadge(get().rooms);
+    },
+
+    async setMuted(id, until) {
+      const { room } = await api.setMuted(id, until);
+      set((st) => ({ rooms: upsertRoom(st.rooms, room) }));
+      setBadge(get().rooms);
+    },
+
+    async setOwner(id, userId) {
+      const { room } = await api.setOwner(id, userId);
+      set((st) => ({ rooms: upsertRoom(st.rooms, room) }));
     },
 
     async setRoomAvatar(id, file) {

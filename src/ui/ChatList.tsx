@@ -16,6 +16,7 @@ const Row = memo(function Row({ room, meId, selected, typing, preview, onOpen, o
   const last = room.lastMessage;
   const mine = last?.userId === meId;
   const unread = room.unread > 0;
+  const muted = (room.mutedUntil ?? 0) > Date.now();
   return (
     <button
       type="button"
@@ -32,7 +33,7 @@ const Row = memo(function Row({ room, meId, selected, typing, preview, onOpen, o
       <Avatar user={peer} name={roomTitle(room, meId)} src={room.kind === 'group' ? room.avatar : undefined} color={room.kind === 'group' ? '#6b8e23' : undefined} dot />
       <span className="main">
         <span className="line1">
-          <span className="name">{roomTitle(room, meId)}{room.encrypted ? ' ' : ''}{room.encrypted ? <Icon name="lock" className="lock-ico" /> : null}</span>
+          <span className="name">{roomTitle(room, meId)}{room.encrypted ? ' ' : ''}{room.encrypted ? <Icon name="lock" className="lock-ico" /> : null}{muted ? <Icon name="volumeOff" className="lock-ico" /> : null}</span>
           {last ? <span className={`time${unread ? ' unread' : ''}`}>{listTime(last.createdAt)}</span> : null}
         </span>
         <span className="line2">
@@ -56,6 +57,7 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
   const [archived, setArchived] = useState(false);
   const [menuRoom, setMenuRoom] = useState<Room | null>(null);
   const archiveRoom = useStore((s) => s.archiveRoom);
+  const setMuted = useStore((s) => s.setMuted);
   const showToast = useStore((s) => s.showToast);
   const [creating, setCreating] = useState(false);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -141,6 +143,7 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
         // The desktop app adds a second choice: the chat in a window of its own.
         <Sheet title={roomTitle(menuRoom, me.id)} onClose={() => setMenuRoom(null)}>
           <button type="button" className="menu-item" onClick={() => { const r = menuRoom; setMenuRoom(null); onOpenWindow(r.id); }}><Icon name="chat" />Open in its own window</button>
+          <button type="button" className="menu-item" onClick={() => { const r = menuRoom; const muted = (r.mutedUntil ?? 0) > Date.now(); setMenuRoom(null); void setMuted(r.id, muted ? null : Date.now() + 8 * 60 * 60_000).catch((e: Error) => showToast(e.message || 'That did not work.')); }}><Icon name="volumeOff" />{(menuRoom.mutedUntil ?? 0) > Date.now() ? 'Unmute' : 'Mute for 8 hours'}</button>
           <button type="button" className="menu-item" onClick={() => { const r = menuRoom; setMenuRoom(null); void archiveRoom(r.id, !r.archived).catch((e: Error) => showToast(e.message || 'That did not work.')); }}><Icon name="archive" />{menuRoom.archived ? 'Unarchive' : 'Archive'}</button>
         </Sheet>
       ) : menuRoom ? (

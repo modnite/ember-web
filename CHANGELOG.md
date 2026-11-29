@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.9
+
+- A chat can be muted for an hour, eight hours or a week, and unmuted from the same place. A muted chat sends no push and makes no sound or system notice, while its unread count still counts; the row shows a speaker-off icon.
+- A group's maker can hand the group to another member. Whoever holds the group is the one who can remove people; leaving still hands it on to the longest-standing member automatically.
+
 ## 0.18.8
 
 - The composer no longer paints a horizontal scrollbar in its text field at fractional display scaling. WebKitGTK reports an empty field's width in device pixels there, so the styled scrollbar appeared with nothing to scroll; the field hides horizontal overflow and text wraps instead.

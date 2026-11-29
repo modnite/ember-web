@@ -101,6 +101,10 @@ export const api = {
   removeMember: (id: string, userId: string) => req<{ room: Room }>(`/api/rooms/${id}/members/${userId}`, del()),
   leaveRoom: (id: string) => req<{ ok: true }>(`/api/rooms/${id}/leave`, json({})),
   archiveRoom: (id: string, archived: boolean) => req<{ room: Room }>(`/api/rooms/${id}/archive`, json({ archived })),
+  /** Mute push and sound for this chat until `until`, or unmute with null. */
+  setMuted: (id: string, until: number | null) => req<{ room: Room }>(`/api/rooms/${id}/mute`, json({ until })),
+  /** Hand a group to another member; only its maker may. */
+  setOwner: (id: string, userId: string) => req<{ room: Room }>(`/api/rooms/${id}/owner`, json({ userId })),
   uploadRoomAvatar: (id: string, file: Blob) => {
     const body = new FormData();
     body.append('file', file, 'group');
