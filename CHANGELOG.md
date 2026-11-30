@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.11
+
+- A chat can be set to notify you about everything, only when someone names you, or nothing at all — a standing choice, unlike a mute, which is a duration that ends by itself. It applies to the chime, the system notice and the nudge, and it sits under the mute control in chat details.
+
 ## 0.18.10
 
 - A chat can be muted until you turn it off, as well as for an hour, eight hours or a week. Older builds read that as unmuted and keep notifying; the strict mute starts here, and a nudge in a muted chat no longer shakes the window or chimes.

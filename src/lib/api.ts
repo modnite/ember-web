@@ -103,6 +103,7 @@ export const api = {
   archiveRoom: (id: string, archived: boolean) => req<{ room: Room }>(`/api/rooms/${id}/archive`, json({ archived })),
   /** Mute push and sound for this chat until `until`, or unmute with null. */
   setMuted: (id: string, until: number | null) => req<{ room: Room }>(`/api/rooms/${id}/mute`, json({ until })),
+  setNotifyLevel: (id: string, level: 'all' | 'mentions' | 'none') => req<{ room: Room }>(`/api/rooms/${id}/notify`, json({ level })),
   /** Hand a group to another member; only its maker may. */
   setOwner: (id: string, userId: string) => req<{ room: Room }>(`/api/rooms/${id}/owner`, json({ userId })),
   uploadRoomAvatar: (id: string, file: Blob) => {

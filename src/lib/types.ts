@@ -74,6 +74,8 @@ export interface Room {
   createdBy?: string | null;
   /** When this chat stops being muted, in server milliseconds; null or absent means not muted. */
   mutedUntil?: number | null;
+  /** How much of this chat reaches me: everything, only when I am named, or nothing. */
+  notifyLevel?: 'all' | 'mentions' | 'none';
   members: User[];
   lastMessage: Message | null;
   unread: number;

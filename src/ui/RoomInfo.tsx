@@ -11,7 +11,7 @@ import { SharedMedia } from './SharedMedia';
  * people (only whoever made it), leaving. For a direct chat: the person, archive and the encryption switch.
  */
 export function RoomInfo({ room, onClose, onLeft }: { room: Room; onClose: () => void; onLeft: () => void }) {
-  const { me, users, contacts, renameRoom, addMembers, removeMember, leaveRoom, archiveRoom, setRoomAvatar, setMuted, setOwner, showToast } = useStore();
+  const { me, users, contacts, renameRoom, addMembers, removeMember, leaveRoom, archiveRoom, setRoomAvatar, setMuted, setNotifyLevel, setOwner, showToast } = useStore();
   const meId = me!.id;
   const isGroup = room.kind === 'group';
   const maker = room.createdBy === meId;
@@ -74,7 +74,26 @@ export function RoomInfo({ room, onClose, onLeft }: { room: Room; onClose: () =>
             <button type="button" className="btn text" style={{ padding: '0 8px' }} onClick={() => guard(setMuted(room.id, -1))}>Until off</button>
           </div>
         )}
-        <Toggle icon="lock" title="End-to-end encrypted" sub={room.encrypted ? 'Only people in this chat can read it' : 'Switch on to seal new messages'} checked={room.encrypted} onChange={(v) => guard(useStore.getState().setupE2ee(true).then(() => import('../lib/api').then(({ api }) => api.setEncrypted(room.id, v))))} />
+        <div className="check-row" style={{ padding: '8px 4px' }}>
+          <Icon name="bell" />
+          <span style={{ flex: 1 }}>Notify me</span>
+          {(['all', 'mentions', 'none'] as const).map((lvl) => {
+            const on = (room.notifyLevel ?? 'all') === lvl;
+            return (
+              <button
+                key={lvl}
+                type="button"
+                className="btn text"
+                style={{ padding: '0 8px', fontWeight: on ? 700 : 400 }}
+                aria-pressed={on}
+                title={lvl === 'all' ? 'Every message' : lvl === 'mentions' ? 'Only when someone names me' : 'Nothing at all'}
+                onClick={() => guard(setNotifyLevel(room.id, lvl))}
+              >
+                {lvl === 'all' ? 'All' : lvl === 'mentions' ? 'Mentions' : 'None'}
+              </button>
+            );
+          })}
+        </div>        <Toggle icon="lock" title="End-to-end encrypted" sub={room.encrypted ? 'Only people in this chat can read it' : 'Switch on to seal new messages'} checked={room.encrypted} onChange={(v) => guard(useStore.getState().setupE2ee(true).then(() => import('../lib/api').then(({ api }) => api.setEncrypted(room.id, v))))} />
         <button type="button" className="menu-item" style={{ padding: 0 }} onClick={() => { guard(archiveRoom(room.id, !room.archived)); onClose(); }}><Icon name="archive" />{room.archived ? 'Move out of the archive' : 'Archive this chat'}</button>
         {isGroup ? <button type="button" className="menu-item danger" style={{ padding: 0 }} onClick={() => setLeave(true)}><Icon name="logout" />Leave group</button> : null}
       </div>

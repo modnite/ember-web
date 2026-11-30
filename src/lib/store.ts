@@ -78,6 +78,8 @@ interface State {
   archiveRoom: (id: string, archived: boolean) => Promise<void>;
   /** Mute push and sound for a chat until then, or unmute with null. */
   setMuted: (id: string, until: number | null) => Promise<void>;
+  /** How much of a chat reaches me: everything, only when named, or nothing. */
+  setNotifyLevel: (id: string, level: 'all' | 'mentions' | 'none') => Promise<void>;
   /** Hand a group to another member; only its maker may. */
   setOwner: (id: string, userId: string) => Promise<void>;
   setRoomAvatar: (id: string, file: Blob | null) => Promise<void>;
@@ -543,6 +545,12 @@ export const useStore = create<State>((set, get) => {
 
     async setMuted(id, until) {
       const { room } = await api.setMuted(id, until);
+      set((st) => ({ rooms: upsertRoom(st.rooms, room) }));
+      setBadge(get().rooms);
+    },
+
+    async setNotifyLevel(id, level) {
+      const { room } = await api.setNotifyLevel(id, level);
       set((st) => ({ rooms: upsertRoom(st.rooms, room) }));
       setBadge(get().rooms);
     },
