@@ -46,21 +46,13 @@ export function fileSize(n: number): string {
 /** A sticker is an ordinary picture whose file name says so, so every other client shows it as a picture. */
 export const isSticker = (a: { filename: string }): boolean => /^sticker-.*\.(webp|png|gif)$/.test(a.filename);
 
-/** Personal display replacement. Only this browser sees it; the stored message never changes. */
-export function personalize(text: string, enabled: boolean): string {
-  return enabled ? text.replace(/christine/gi, 'Voldemort') : text;
-}
-
 export function lastActivity(room: Room): number {
   // A nudge is activity even when it carries no message: without this the room never moves up.
   return Math.max(room.lastMessage?.createdAt ?? 0, room.nudgedAt ?? 0, room.createdAt);
 }
 
-import { usePrefs } from './prefs';
-
 export const messagePreview = (m: Message | null | undefined, text: string): string => {
   if (!m) return '';
-  text = personalize(text, usePrefs.getState().renameChristine);
   if (m.deletedAt) return 'This message was deleted';
   if (text) return text;
   const a = m.attachments[0];

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.13
+
+- The name-replacement toggle is gone. It was a personal joke that should never have been a setting in a shipped client, and removing it is cheaper than explaining it to the next person who finds it in production.
+
 ## 0.18.12
 
 - The microphone comes back on its own after another app or the phone dialer takes it. A call that lost the device track while LiveKit still reported the mic as on now republishes it once, after connect and after a reconnect — the same thing the mute/unmute tap was doing by hand. It re-publishes only if the mic was meant to be on, so a deliberate mute stays muted.
