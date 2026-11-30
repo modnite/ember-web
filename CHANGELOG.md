@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.12
+
+- The microphone comes back on its own after another app or the phone dialer takes it. A call that lost the device track while LiveKit still reported the mic as on now republishes it once, after connect and after a reconnect — the same thing the mute/unmute tap was doing by hand. It re-publishes only if the mic was meant to be on, so a deliberate mute stays muted.
+- A rename toggle in Settings → Chats, off by default, applied to your own view only: bubbles, quotes, list previews and desktop notices. Stored messages are never rewritten.
+- Nudges keep their order when several arrive at once.
+
 ## 0.18.11
 
 - A chat can be set to notify you about everything, only when someone names you, or nothing at all — a standing choice, unlike a mute, which is a duration that ends by itself. It applies to the chime, the system notice and the nudge, and it sits under the mute control in chat details.

@@ -72,6 +72,8 @@ export interface Room {
   createdAt: number;
   /** Who made the group, the one who may remove people. */
   createdBy?: string | null;
+  /** Client-only: when this room last received a nudge, so it can move up the list. */
+  nudgedAt?: number;
   /** When this chat stops being muted, in server milliseconds; null or absent means not muted. */
   mutedUntil?: number | null;
   /** How much of this chat reaches me: everything, only when I am named, or nothing. */

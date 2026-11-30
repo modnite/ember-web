@@ -120,7 +120,8 @@ function upsertRoom(rooms: Room[], room: Room): Room[] {
   const i = rooms.findIndex((r) => r.id === room.id);
   if (i < 0) return sortRooms([...rooms, room]);
   const next = [...rooms];
-  next[i] = room;
+  // A room view from the server does not know about client-side bumps; keep the later nudge.
+  next[i] = { ...room, nudgedAt: Math.max(room.nudgedAt ?? 0, rooms[i].nudgedAt ?? 0) };
   return sortRooms(next);
 }
 
@@ -275,7 +276,13 @@ export const useStore = create<State>((set, get) => {
         // A muted chat does not shake the window, chime or buzz; the nudge still lands in the chat as a line.
         const muted = isMuted(get().rooms.find((r) => r.id === roomId)?.mutedUntil);
         const name = get().users[userId]?.displayName ?? 'Someone';
-        set((st) => ({ nudgeAt: { ...st.nudgeAt, [roomId]: Date.now() }, events: { ...st.events, [roomId]: addNudgeEvent(st.events[roomId] ?? [], userId, name, Date.now(), `ev${++tmpCounter}`) } }));
+        const at = Date.now();
+        set((st) => ({
+          nudgeAt: { ...st.nudgeAt, [roomId]: at },
+          events: { ...st.events, [roomId]: addNudgeEvent(st.events[roomId] ?? [], userId, name, at, `ev${++tmpCounter}`) },
+          // A nudge is activity: the room moves to the top even with no new message.
+          rooms: sortRooms(st.rooms.map((r) => (r.id === roomId ? { ...r, nudgedAt: at } : r))),
+        }));
         if (!muted) {
           if (!isSoloWindow()) { playSound('nudge'); desktopShake(roomId); }
           desktopNotify(`${name} sent a nudge`, 'Open Ember to answer.');

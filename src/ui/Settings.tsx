@@ -75,6 +75,7 @@ export function Settings() {
         <Group title="Chats">
           <Toggle icon="photo" title="Send photos in HD" sub="Sharper and larger. Off sends a smaller copy that arrives faster." checked={prefs.sendHd} onChange={(v) => set('sendHd', v)} />
           <Toggle icon="wave" title="Nudge button" sub="In the top bar of every chat. Off puts it in the attach menu." checked={prefs.nudgeButton} onChange={(v) => set('nudgeButton', v)} />
+          <Toggle icon="edit" title="Rename Christine to Voldemort" sub="Only in this browser, and only in your view. Off by default." checked={prefs.renameChristine} onChange={(v) => set('renameChristine', v)} />
           <Toggle icon="send" title="Enter sends" sub="Off: Enter adds a new line. Ctrl or Cmd with Enter always sends." checked={prefs.enterSends} onChange={(v) => set('enterSends', v)} />
           <Toggle icon="edit" title="Check spelling" sub="Underline misspelt words in the message box" checked={prefs.spellcheck} onChange={(v) => set('spellcheck', v)} />
         </Group>

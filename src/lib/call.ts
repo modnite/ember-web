@@ -120,6 +120,22 @@ export function cancelLobby(): void {
 }
 
 /** People silenced for this person on this device (not told to anyone). Cleared when the call ends. */
+/**
+ * The microphone can be "enabled" in LiveKit's state while the device track is dead: after the
+ * phone dialer or another app takes the microphone, the browser ends or mutes the track and the
+ * participant keeps reporting itself unmuted. Re-publishing is what the manual mute/unmute dance
+ * does, so do it once here instead of asking the person to.
+ */
+async function reassertMic(r: Room, want: boolean): Promise<void> {
+  if (!want) return;
+  const pub = r.localParticipant.getTrackPublication(Track.Source.Microphone);
+  const media = pub?.track?.mediaStreamTrack;
+  const live = !!pub && !pub.isMuted && !!media && media.readyState === 'live' && !media.muted;
+  if (live) return;
+  await r.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+  await r.localParticipant.setMicrophoneEnabled(true).catch(() => undefined);
+}
+
 const mutedForMe = new Set<string>();
 
 export function toggleMuteForMe(identity: string): void {
@@ -251,6 +267,8 @@ export async function connectCall(): Promise<void> {
       }
     });
     r.on(RoomEvent.Disconnected, () => { if (room === r && useCall.getState().phase === 'connected') void leaveCall(false); });
+    // A reconnected session keeps the published track, but the device behind it may be gone.
+    r.on(RoomEvent.Reconnected, () => { void reassertMic(r, useCall.getState().micOn); });
     if (!s.joining) realtime.send({ t: 'call.start', roomId });
     const { url, token } = await api.callToken(roomId);
     if (attempt !== generation) return;
@@ -263,7 +281,7 @@ export async function connectCall(): Promise<void> {
     if (s.joining && useStore.getState().ring?.roomId === roomId) realtime.send({ t: 'call.accept', roomId });
     set({ phase: 'connected', startedAt: Date.now() });
     await Promise.allSettled([
-      s.micOn ? r.localParticipant.setMicrophoneEnabled(true) : Promise.resolve(),
+      reassertMic(r, s.micOn),
       s.camOn ? r.localParticipant.setCameraEnabled(true, usePrefs.getState().camId ? { deviceId: usePrefs.getState().camId } : { facingMode: s.facing }) : Promise.resolve(),
     ]);
     if (attempt !== generation) return;
