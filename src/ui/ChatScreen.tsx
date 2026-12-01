@@ -490,6 +490,19 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
     if (picked.length) setFiles((f) => [...f, ...picked].slice(0, 10));
   }
 
+  /** Move one attachment earlier or later: the picker decides the order we receive, this decides the order we send. */
+  function moveFile(i: number, by: number): void {
+    setFiles((list) => {
+      const to = i + by;
+      if (to < 0 || to >= list.length) return list;
+      const next = [...list];
+      const held = next[i]!;
+      next[i] = next[to]!;
+      next[to] = held;
+      return next;
+    });
+  }
+
   function insertEmoji(e: string): void {
     const el = input.current;
     const at = el?.selectionStart ?? draft.length;
@@ -603,7 +616,15 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
         ) : null}
         {files.length > 0 ? (
           <div className="chip-list" aria-label="Attachments to send">
-            {files.map((f, i) => <span className="chip" key={`${f.name}${i}`}><Icon name={f.type.startsWith('image/') ? 'photo' : 'file'} className="chip-ico" />{f.name.slice(0, 24)}<button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}>✕</button></span>)}
+            {files.map((f, i) => (
+              <span className="chip" key={`${f.name}${i}`}>
+                <Icon name={f.type.startsWith('image/') ? 'photo' : 'file'} className="chip-ico" />
+                {f.name.slice(0, 24)}
+                <button type="button" aria-label={`Move ${f.name} earlier`} disabled={i === 0} onClick={() => moveFile(i, -1)}>{'\u25B2'}</button>
+                <button type="button" aria-label={`Move ${f.name} later`} disabled={i === files.length - 1} onClick={() => moveFile(i, 1)}>{'\u25BC'}</button>
+                <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}>{'\u00D7'}</button>
+              </span>
+            ))}
           </div>
         ) : null}
         <div className="composer">
