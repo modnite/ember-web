@@ -60,6 +60,17 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
   // "Connecting" and "offline" are different situations and only one of them resolves itself: with no
   // network there is nothing to wait for, so say so instead of spinning forever.
   const [browserOnline, setBrowserOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  // "Connecting" is only honest for a moment. After three seconds of not being connected the app says
+  // so plainly, whether or not the browser admits the network is gone.
+  const [stuckOffline, setStuckOffline] = useState(false);
+  useEffect(() => {
+    if (connected) {
+      setStuckOffline(false);
+      return;
+    }
+    const t = window.setTimeout(() => setStuckOffline(true), 3000);
+    return () => window.clearTimeout(t);
+  }, [connected]);
   useEffect(() => {
     const on = () => setBrowserOnline(true);
     const off = () => setBrowserOnline(false);
@@ -104,7 +115,7 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
       <div className="topbar">
         {archived ? <IconButton icon="back" label="Back" onClick={() => setArchived(false)} /> : null}
         <h1>{archived ? 'Archived' : 'Ember'}</h1>
-        {!connected ? <span className="time" aria-live="polite" style={{ fontSize: 12, color: 'var(--on-surface-variant)' }}>{browserOnline ? 'Connecting…' : 'Offline.'}</span> : null}
+        {!connected ? <span className="time" aria-live="polite" style={{ fontSize: 12, color: 'var(--on-surface-variant)' }}>{!browserOnline || stuckOffline ? 'Offline.' : 'Connecting.'}</span> : null}
       </div>
       <div className="search">
         <Icon name="search" />

@@ -93,7 +93,7 @@ export class Realtime {
     // A handshake that never completes must not hang the app: give up and let the retry take over.
     window.setTimeout(() => {
       if (this.ws === ws && ws.readyState === WebSocket.CONNECTING) ws.close();
-    }, 8000);
+    }, 3000);
     ws.onmessage = (e) => {
       let frame: Frame;
       try {
