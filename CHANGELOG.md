@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.18
+
+- Reading aloud has a voice choice now. Sam is still the default for its nostalgia, but Mary and Mike are one click away in Settings, and they are only used where the device has no voice of its own — a browser with system voices still speaks with those.
+- The next sentence is fetched while the current one is playing, so the server voice keeps up with a conversation instead of pausing between every message.
+
 ## 0.18.17
 
 - Reading messages aloud now works on Linux desktops as well. Where the system has no speech engine — WebKitGTK can report one, accept a sentence, and never finish it — each sentence falls back to the server's voice instead of stalling the queue, so the next message still follows the current one.

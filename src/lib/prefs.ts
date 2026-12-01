@@ -27,6 +27,8 @@ export interface Prefs {
   nudgeButton: boolean;
   /** Read incoming messages aloud, one at a time. Off by default. */
   readAloud: boolean;
+  /** Which server voice reads aloud where the device has none: Sam (the nostalgic one), Mary or Mike. */
+  speechVoice: 'Sam' | 'Mary' | 'Mike';
   /** The desktop app: each chat opens in a window of its own (on by default there). Off keeps everything in the one window. */
   desktopChatWindows: boolean;
   /** The desktop app: system notices for new messages, nudges and calls, and a flashing taskbar button. */
@@ -44,7 +46,7 @@ export interface Prefs {
 }
 
 const KEY = 'ember.prefs';
-const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, sendHd: false, nudgeButton: true, readAloud: false, desktopAlerts: true, desktopChatWindows: true, messageSound: 'ember', callSound: 'ember', micId: '', camId: '', speakerId: '', giphyKey: '', imgurId: '' };
+const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'ember', callSound: 'ember', micId: '', camId: '', speakerId: '', giphyKey: '', imgurId: '' };
 
 /** The first wallpaper choices (doodles, gradient, dots, plain) become a flat colour with the doodles switched on or off. */
 function migrate(saved: Record<string, unknown>): Record<string, unknown> {

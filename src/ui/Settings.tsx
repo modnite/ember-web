@@ -76,6 +76,29 @@ export function Settings() {
           <Toggle icon="photo" title="Send photos in HD" sub="Sharper and larger. Off sends a smaller copy that arrives faster." checked={prefs.sendHd} onChange={(v) => set('sendHd', v)} />
           <Toggle icon="wave" title="Nudge button" sub="In the top bar of every chat. Off puts it in the attach menu." checked={prefs.nudgeButton} onChange={(v) => set('nudgeButton', v)} />
           <Toggle icon="volume" title="Read messages aloud" sub="In the chat you have open, one message at a time. New ones wait their turn." checked={prefs.readAloud} onChange={(v) => set('readAloud', v)} />
+          {prefs.readAloud ? (
+            <div className="check-row" style={{ padding: '8px 4px' }}>
+              <Icon name="wave" />
+              <span style={{ flex: 1 }}>
+                Reading voice
+                <small style={{ display: 'block', color: 'var(--on-surface-variant)' }}>
+                  Your device's own voices are used when it has any; these are for the ones that do not.
+                </small>
+              </span>
+              {(['Sam', 'Mary', 'Mike'] as const).map((voice) => (
+                <button
+                  key={voice}
+                  type="button"
+                  className="btn text"
+                  style={{ padding: '0 8px', fontWeight: prefs.speechVoice === voice ? 700 : 400 }}
+                  aria-pressed={prefs.speechVoice === voice}
+                  onClick={() => set('speechVoice', voice)}
+                >
+                  {voice}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <Toggle icon="send" title="Enter sends" sub="Off: Enter adds a new line. Ctrl or Cmd with Enter always sends." checked={prefs.enterSends} onChange={(v) => set('enterSends', v)} />
           <Toggle icon="edit" title="Check spelling" sub="Underline misspelt words in the message box" checked={prefs.spellcheck} onChange={(v) => set('spellcheck', v)} />
         </Group>

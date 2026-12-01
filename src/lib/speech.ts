@@ -1,14 +1,28 @@
+import { usePrefs } from './prefs';
+
 /**
  * Reads incoming messages aloud, one after another. A message that arrives while another is being
  * read is queued, never allowed to cut it off.
  *
  * Two engines, chosen per sentence: the browser's own voices when they exist, and the server's voice
- * (the same Sam the assistant uses) when they do not. The second path matters on Linux desktops built
- * on WebKitGTK, where speechSynthesis can be present but silent — accepting an utterance and never
+ * (OpenSAPI4: Sam, Mary, Mike) when they do not. The second path matters on Linux desktops built on
+ * WebKitGTK, where speechSynthesis can be present but silent — accepting an utterance and never
  * firing its end event, which used to stall the queue for good.
+ *
+ * The server path pays a round trip per sentence, so the next sentence is fetched while the current
+ * one is still playing. That is the difference between a conversation and a slideshow.
  */
 const queue: string[] = [];
 let speaking = false;
+
+/** Sentences already fetched or being fetched, keyed by voice and text. Small on purpose. */
+const prefetched = new Map<string, Promise<Blob | null>>();
+const PREFETCH_MAX = 4;
+
+const currentVoice = (): string => {
+  const chosen = usePrefs.getState().speechVoice;
+  return chosen === 'Mary' || chosen === 'Mike' ? chosen : 'Sam';
+};
 
 export const speechAvailable = (): boolean =>
   typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -68,11 +82,31 @@ async function deviceVoice(text: string): Promise<boolean> {
   });
 }
 
-/** Speak one sentence with the server's voice. */
+function fetchVoice(voice: string, text: string): Promise<Blob | null> {
+  const key = `${voice}\u0000${text}`;
+  const known = prefetched.get(key);
+  if (known) return known;
+  const pending = fetch(`/api/tts?voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(text)}`, { credentials: 'include' })
+    .then((r) => (r.ok ? r.blob() : null))
+    .catch(() => null);
+  prefetched.set(key, pending);
+  while (prefetched.size > PREFETCH_MAX) {
+    const oldest = prefetched.keys().next().value;
+    if (oldest === undefined || oldest === key) break;
+    prefetched.delete(oldest);
+  }
+  return pending;
+}
+
+/** Speak one sentence with the server's voice, using a prefetched copy when there is one. */
 async function serverVoice(text: string): Promise<void> {
-  const res = await fetch(`/api/tts?voice=Sam&text=${encodeURIComponent(text)}`, { credentials: 'include' });
-  if (!res.ok) return;
-  const blob = await res.blob();
+  const voice = currentVoice();
+  const blobPromise = fetchVoice(voice, text);
+  // Warm the next sentence while this one is still being fetched and played.
+  const next = queue[0];
+  if (next) void fetchVoice(voice, next);
+  const blob = await blobPromise;
+  if (!blob) return;
   const src = URL.createObjectURL(blob);
   try {
     const audio = new Audio(src);
