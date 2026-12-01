@@ -43,6 +43,16 @@ export function onUpdateReady(fn: () => void): void {
 }
 
 export function reloadForUpdate(): void {
-  if (updateSW) void updateSW(true);
-  else location.reload();
+  if (!updateSW) {
+    location.reload();
+    return;
+  }
+  // updateSW(true) asks the waiting worker to take over and then reloads. It can do nothing at all
+  // — a second tab still holding the old worker, an activation that never completes — which looks
+  // exactly like a button that is broken. A plain reload is always available, so fall back to it.
+  const started = Date.now();
+  void updateSW(true).catch(() => location.reload());
+  window.setTimeout(() => {
+    if (Date.now() - started >= 1400) location.reload();
+  }, 1500);
 }

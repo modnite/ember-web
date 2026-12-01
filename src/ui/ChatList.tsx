@@ -57,7 +57,19 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
   const [q, setQ] = useState('');
   const [archived, setArchived] = useState(false);
   const [menuRoom, setMenuRoom] = useState<Room | null>(null);
-  const archiveRoom = useStore((s) => s.archiveRoom);
+  // "Connecting" and "offline" are different situations and only one of them resolves itself: with no
+  // network there is nothing to wait for, so say so instead of spinning forever.
+  const [browserOnline, setBrowserOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  useEffect(() => {
+    const on = () => setBrowserOnline(true);
+    const off = () => setBrowserOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);  const archiveRoom = useStore((s) => s.archiveRoom);
   const setMuted = useStore((s) => s.setMuted);
   const showToast = useStore((s) => s.showToast);
   const [creating, setCreating] = useState(false);
@@ -92,7 +104,7 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
       <div className="topbar">
         {archived ? <IconButton icon="back" label="Back" onClick={() => setArchived(false)} /> : null}
         <h1>{archived ? 'Archived' : 'Ember'}</h1>
-        {!connected ? <span className="time" aria-live="polite" style={{ fontSize: 12, color: 'var(--on-surface-variant)' }}>Connecting…</span> : null}
+        {!connected ? <span className="time" aria-live="polite" style={{ fontSize: 12, color: 'var(--on-surface-variant)' }}>{browserOnline ? 'Connecting…' : 'Offline.'}</span> : null}
       </div>
       <div className="search">
         <Icon name="search" />

@@ -15,6 +15,8 @@ export class Realtime {
   private stateListeners = new Set<StateListener>();
   private retry = 0;
   private timer: number | null = null;
+  /** When the current socket attempt started, so a stuck CONNECTING can be abandoned. */
+  private openedAt = 0;
   private wanted = false;
   private pingTimer: number | null = null;
   connected = false;
@@ -57,6 +59,18 @@ export class Realtime {
   private wake = (): void => {
     if (!this.wanted || document.visibilityState === 'hidden') return;
     if (this.ws?.readyState === WebSocket.OPEN) return;
+    // A socket parked in CONNECTING is the one state that never recovers on its own: the browser
+    // gave up on the handshake but never fired close, so open() would keep declining to make a new
+    // one and the app would sit on "Connecting" until it was force-closed. If the attempt is stale,
+    // throw it away and start a fresh one.
+    if (this.ws && this.ws.readyState === WebSocket.CONNECTING && Date.now() - this.openedAt > 3000) {
+      try {
+        this.ws.close();
+      } catch {
+        /* already gone */
+      }
+      this.ws = null;
+    }
     this.retry = 0;
     this.open();
   };
@@ -75,6 +89,11 @@ export class Realtime {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${scheme}://${location.host}/ws?device=${encodeURIComponent(deviceId())}`);
     this.ws = ws;
+    this.openedAt = Date.now();
+    // A handshake that never completes must not hang the app: give up and let the retry take over.
+    window.setTimeout(() => {
+      if (this.ws === ws && ws.readyState === WebSocket.CONNECTING) ws.close();
+    }, 8000);
     ws.onmessage = (e) => {
       let frame: Frame;
       try {
