@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { startCall } from '../lib/call';
 import { windowShakes } from '../lib/desktop';
 import { clock, dayLabel, isOnline, isSticker, roomPeer, roomTitle, sameDay } from '../lib/format';
+import { hush, say } from '../lib/speech';
 import { usePrefs } from '../lib/prefs';
 import { useStore } from '../lib/store';
 import { isIOS } from '../lib/viewport';
@@ -382,6 +383,27 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
   }, [pendingJump, jumpList, jumpHistory, roomId, jump]);
 
   const meId = me!.id;
+  // Read incoming messages aloud, in order: a message that lands mid-sentence waits its turn.
+  const readAloud = usePrefs((s) => s.readAloud);
+  const spokenTo = useRef<string | null>(null);
+  useEffect(() => { spokenTo.current = null; }, [roomId]);
+  useEffect(() => {
+    if (!readAloud) { hush(); spokenTo.current = null; return; }
+    const list = messages[roomId] ?? [];
+    if (list.length === 0) return;
+    if (spokenTo.current === null) { spokenTo.current = list[list.length - 1]!.id; return; }
+    const at = list.findIndex((m) => m.id === spokenTo.current);
+    const fresh = at < 0 ? [] : list.slice(at + 1);
+    spokenTo.current = list[list.length - 1]!.id;
+    for (const m of fresh) {
+      if (m.userId === meId || m.deletedAt) continue;
+      const dec = useStore.getState().text(m);
+      if (dec.locked || !dec.text) continue;
+      const name = m.user?.displayName ?? room?.members.find((u) => u.id === m.userId)?.displayName ?? 'Someone';
+      say(`${name} says: ${dec.text}`);
+    }
+  }, [messages, roomId, readAloud, meId, room]);
+  useEffect(() => () => hush(), []);
   const peer = room ? roomPeer(room, meId) : undefined;
   const reads = room?.reads ?? [];
   const decrypted = store.text;
