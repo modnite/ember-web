@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.17
+
+- Reading messages aloud now works on Linux desktops as well. Where the system has no speech engine — WebKitGTK can report one, accept a sentence, and never finish it — each sentence falls back to the server's voice instead of stalling the queue, so the next message still follows the current one.
+
+## 0.18.16
+
+- A chat can be read aloud: turn it on in Settings, and incoming messages are spoken in order, each one introduced by who sent it. A message that arrives mid-sentence waits its turn rather than cutting in.
+
 ## 0.18.15
 
 - A nudge now scrolls the chat down when you are reading at the bottom, the same way a new message does. It arrives on its own event rather than as a message, so the follow rule never saw it and the nudge sat below the fold. Scrolled up, nothing moves — same rule as everything else.
