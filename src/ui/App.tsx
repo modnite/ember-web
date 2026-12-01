@@ -175,7 +175,9 @@ export function App() {
   return (
     <div className={listOnly ? 'app list-only' : 'app'} data-screen={screen}>
       <div className="pane-list">
-        {!online ? <div className="top-note" role="status">You are offline. Messages wait until you are back.</div> : null}
+        {/* Ordinary content in the list, not a floating bar: ad blockers hide fixed bottom banners,
+            and this is a browser refresh, not an advertisement. */}
+        {update ? <div className="top-note sync-note" role="status"><span style={{ flex: 1 }}>A new version is ready.</span><button type="button" onClick={reloadForUpdate}>Reload</button></div> : null}        {!online ? <div className="top-note" role="status">You are offline. Messages wait until you are back.</div> : null}
         {route.tab === 'chats' ? <ChatList activeId={route.chatId} onOpen={openChat} onOpenWindow={isDesktop() ? openChatWindow : undefined} /> : route.tab === 'people' ? <People onOpenChat={openChat} /> : <Settings />}
         {nav}
       </div>
@@ -184,7 +186,6 @@ export function App() {
       </main>}
       <RingCard />
       <CallScreen />
-      {update ? <div className="update-bar" role="status"><span style={{ flex: 1 }}>A new version of Ember is ready.</span><button type="button" onClick={reloadForUpdate}>Reload</button></div> : null}
       {toast ? <div className="toast" role="status" aria-live="polite">{toast.text}</div> : null}
     </div>
   );
