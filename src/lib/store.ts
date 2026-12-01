@@ -4,6 +4,7 @@ import { decryptBody } from './decrypt';
 import { encodeEnvelope, encryptWithRoomKey, roomKeyFromGroup, sealBytes } from './crypto';
 import { ensureGroupKey, forgetDevice, loadOrCreateDevice, type GroupState } from './group';
 import { addNudgeEvent, type RoomEvent } from './nudgeEvents';
+import { eggText } from './easterEgg';
 import { adoptFromHash, noteGroup, refreshPortable, startFailover } from './failover';
 import { desktopAttention, desktopNotify, desktopShake, desktopUnread, isSoloWindow } from './desktop';
 import { lastActivity, messagePreview } from './format';
@@ -193,7 +194,7 @@ export const useStore = create<State>((set, get) => {
             if (!muted) {
               // The desktop app: a system notice and a flashing taskbar button (the app itself stays quiet when its window is the one in use).
               const dec = get().text(m);
-              const body = dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : dec.text;
+              const body = dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : eggText(get().me?.id, dec.text);
               desktopNotify(m.user?.displayName ?? 'Ember', messagePreview(m, body));
               desktopAttention(false);
             }

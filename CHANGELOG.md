@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.14
+
+- A name replacement that belongs to exactly one account: no setting, no toggle, nothing stored. It applies to the text you read and to the notice you get, and never to what is stored or sent. Everyone else's client contains the same code and does nothing with it, which is what makes it an easter egg rather than a feature.
+
 ## 0.18.13
 
 - The name-replacement toggle is gone. It was a personal joke that should never have been a setting in a shipped client, and removing it is cheaper than explaining it to the next person who finds it in production.
