@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.15
+
+- A nudge now scrolls the chat down when you are reading at the bottom, the same way a new message does. It arrives on its own event rather than as a message, so the follow rule never saw it and the nudge sat below the fold. Scrolled up, nothing moves — same rule as everything else.
+
 ## 0.18.14
 
 - A name replacement that belongs to exactly one account: no setting, no toggle, nothing stored. It applies to the text you read and to the notice you get, and never to what is stored or sent. Everyone else's client contains the same code and does nothing with it, which is what makes it an easter egg rather than a feature.

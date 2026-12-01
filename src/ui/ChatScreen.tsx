@@ -315,6 +315,10 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
   }, []);
 
   // Follow new messages when already at the bottom (or when I sent one); otherwise offer a button.
+  // Nudges and room notices are not messages: they arrive in their own list, so they need their own
+  // trigger or a nudge lands below the fold and you have to scroll to see who nudged you.
+  const recentEvents = events[roomId];
+  const noticeKey = recentEvents && recentEvents.length ? recentEvents[recentEvents.length - 1]!.id : '';
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || !list) return;
@@ -323,7 +327,12 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
     if (lastCount.current === 0 || stick.current || (added > 0 && mineLast)) toBottom();
     else if (added > 0) setBelow(true);
     lastCount.current = list.length;
-  }, [list, me?.id, toBottom]);
+  }, [list, me?.id, toBottom, noticeKey]);
+  // A nudge while the reader is at the bottom scrolls it into view; while they are scrolled up it does
+  // not drag them, which is the same rule messages follow.
+  useLayoutEffect(() => {
+    if (stick.current) toBottom();
+  }, [noticeKey, toBottom]);
   useEffect(() => { lastCount.current = 0; setBelow(false); setAway(false); }, [roomId]);
 
   // When the keyboard opens the list shrinks: keep the newest message in view.
