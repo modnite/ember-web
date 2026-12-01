@@ -142,14 +142,25 @@ async function pump(): Promise<void> {
   speaking = false;
 }
 
+/** Reading aloud is for the chat you are looking at, not for the tab somebody left open. */
+const inFront = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+// Leaving the tab stops the sentence in progress and drops what was queued: nobody wants the chat
+// talking over whatever they switched to.
+if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!inFront()) hush();
+  });
+}
+
 export function say(text: string): void {
   const clean = text.replace(/\s+/g, ' ').trim();
-  if (!clean) return;
+  if (!clean || !inFront()) return;
   queue.push(clean);
   void pump();
 }
 
-/** Stop and forget everything queued (the setting was turned off, or the chat closed). */
+/** Stop and forget everything queued (the setting was turned off, the chat closed, or the tab left). */
 export function hush(): void {
   queue.length = 0;
   if (speechAvailable()) window.speechSynthesis.cancel();
