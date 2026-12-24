@@ -1,8 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { initials, isOnline } from '../lib/format';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { initials, presenceOf, type Presence } from '../lib/format';
 import type { User } from '../lib/types';
 
 const PATHS = {
+  star: 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
   back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
   send: 'M2.01 21L23 12 2.01 3 2 10l15 2-15 2z',
   attach: 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z',
@@ -48,12 +50,16 @@ const PATHS = {
   flip: 'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6 0 1-.25 1.94-.68 2.77l1.46 1.46C19.55 15.99 20 14.55 20 13c0-4.42-3.58-8-8-8zm0 14v4l5-5-5-5v4c-3.31 0-6-2.69-6-6 0-1 .25-1.94.68-2.77L5.22 7.77C4.45 9.01 4 10.45 4 12c0 4.42 3.58 8 8 8z',
   battery: 'M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4zM13 18h-2v-2h2v2zm0-4h-2V9h2v5z',
   screen: 'M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.11-.9-2-2-2H4c-1.11 0-2 .89-2 2v10c0 1.1.89 2 2 2H0v2h24v-2h-4zm-7-3.53v-2.19c-2.78 0-4.61.85-6 2.72.56-2.67 2.11-5.33 6-5.87V7l4 3.73-4 3.74z',
+  tune: 'M3,17V19H9V17H3M3,5V7H13V5H3M13,21V19H21V17H13V15H11V21H13M7,9V11H3V13H7V15H9V9H7M21,13V11H11V13H21M15,9H17V7H21V5H17V3H15V9Z',
   fullscreen: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
   fullscreenExit: 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
   emoji: 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z',
   photo: 'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',
   wave: 'M23 17c0 3.31-2.69 6-6 6v-1.5c2.48 0 4.5-2.02 4.5-4.5H23zM1 7c0-3.31 2.69-6 6-6v1.5C4.52 2.5 2.5 4.52 2.5 7H1zm7.01-2.68-4.6 4.6c-3.22 3.22-3.22 8.45 0 11.67s8.45 3.22 11.67 0l7.07-7.07c.49-.49.49-1.28 0-1.77a1.25 1.25 0 0 0-1.77 0l-4.42 4.42-.71-.71 6.54-6.54c.49-.49.49-1.28 0-1.77s-1.28-.49-1.77 0l-5.83 5.83-.71-.71 6.89-6.89c.49-.49.49-1.28 0-1.77s-1.28-.49-1.77 0l-6.89 6.89-.69-.7 5.48-5.48c.49-.49.49-1.28 0-1.77s-1.28-.49-1.77 0l-7.62 7.62a4.003 4.003 0 0 1-.33 5.28l-.71-.71a3 3 0 0 0 0-4.24l-.35-.35 4.07-4.07c.49-.49.49-1.28 0-1.77a1.27 1.27 0 0 0-1.78.01z',
   music: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
+  menu: 'M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z',
+  groupAdd: 'M8 10H5V7H3v3H0v2h3v3h2v-3h3v-2zm10 1c1.66 0 2.99-1.34 2.99-3S19.66 5 18 5c-.32 0-.63.05-.91.14.57.81.9 1.79.9 2.86s-.34 2.04-.9 2.86c.28.09.59.14.91.14zm-5 0c1.66 0 2.99-1.34 2.99-3S14.66 5 13 5s-3 1.34-3 3 1.34 3 3 3zm6.62 2.16c.83.73 1.38 1.66 1.38 2.84v2h3v-2c0-1.54-2.37-2.49-4.38-2.84zM13 13c-2 0-6 1-6 3v2h12v-2c0-2-4-3-6-3z',
+  bellOff: 'M20 18.69L7.84 6.14 5.27 3.49 4 4.76l2.8 2.8v.01c-.52.99-.8 2.16-.8 3.42v5l-2 2v1h13.73l2 2L21 19.72l-1-1.03zM12 22c1.11 0 2-.89 2-2h-4c0 1.11.89 2 2 2zm6-7.32V11c0-3.08-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68c-.15.03-.29.08-.42.12-.1.03-.2.07-.3.11h-.01c-.01 0-.01 0-.02.01-.23.09-.46.2-.68.31 0 0-.01 0-.01.01L18 14.68z',
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -74,20 +80,55 @@ export function IconButton({ icon, label, onClick, className = '', disabled, pre
   );
 }
 
-export function Avatar({ user, name, color, src, size = 48, dot = false }: { user?: Pick<User, 'displayName' | 'avatarColor' | 'avatar' | 'status'> | null; name?: string; color?: string; src?: string | null; size?: number; dot?: boolean }) {
-  const label = user?.displayName ?? name ?? '?';
-  const bg = user?.avatarColor ?? color ?? '#7c6cff';
-  const picture = user?.avatar ?? src ?? null;
+/** The nudge face, drawn as the Android and desktop apps draw it. */
+export function NudgeIcon() {
   return (
-    <span
-      className="avatar"
-      aria-hidden="true"
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.38), backgroundColor: bg, backgroundImage: picture ? `url("${picture}")` : undefined }}
-    >
-      {picture ? null : initials(label)}
-      {dot && isOnline(user as User | null) ? <i className="dot" /> : null}
+    <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" style={{ fill: 'none', width: 32, height: 32 }}>
+      <path strokeWidth="2" d="M16,7 A9,9 0 1,0 16,25 A9,9 0 1,0 16,7 Z" />
+      <path stroke="none" fill="currentColor" d="M12.5,12 A1.5,1.5 0 1,0 12.5,15 A1.5,1.5 0 1,0 12.5,12 Z M19.5,12 A1.5,1.5 0 1,0 19.5,15 A1.5,1.5 0 1,0 19.5,12 Z" />
+      <path strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" d="M11,19 Q12.25,17 13.5,19 Q14.75,21 16,19 Q17.25,17 18.5,19 Q19.75,21 21,19 M4.76,11 A12.3,12.3 0 0,0 4.76,21 M27.24,11 A12.3,12.3 0 0,1 27.24,21 M2.84,9 A14.9,14.9 0 0,0 2.84,23 M29.16,9 A14.9,14.9 0 0,1 29.16,23" />
+    </svg>
+  );
+}
+
+/** A picture in the framed tile, whose frame shows presence. Without `dot` (or a presence) it is the plain rounded picture. */
+export function Avatar({ user, name, color, src, size = 46, dot = false, presence }: { user?: Pick<User, 'displayName' | 'avatarColor' | 'avatar' | 'status'> | null; name?: string; color?: string; src?: string | null; size?: number; dot?: boolean; presence?: Presence }) {
+  const label = user?.displayName ?? name ?? '?';
+  const bg = user?.avatarColor ?? color ?? '#5b8fb0';
+  const picture = user?.avatar ?? src ?? null;
+  const framed = dot || !!presence;
+  return (
+    <span className={`avatar${framed ? '' : ' bare'}`} aria-hidden="true" data-presence={framed ? presence ?? presenceOf(user) : undefined} style={{ width: size, height: size, fontSize: Math.round(size * 0.36), padding: framed && size < 34 ? 2 : undefined }}>
+      <span className="pic" style={{ backgroundColor: bg, backgroundImage: picture ? `url("${picture}")` : undefined }}>{picture ? null : initials(label)}</span>
     </span>
   );
+}
+
+/** A menu at the pointer or under a button. It keeps itself on the screen; a click outside or Escape closes it. */
+export function Pop({ x, y, onClose, children }: { x: number; y: number; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState({ left: x, top: y });
+  useLayoutEffect(() => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setAt({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
+    ref.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }, [x, y]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  return createPortal(
+    <>
+      <div className="pop-back" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
+      <div ref={ref} className="pop" role="menu" style={at} onClick={onClose}>{children}</div>
+    </>,
+    document.body,
+  );
+}
+
+export function MenuItem({ icon, label, onClick, danger, children }: { icon?: IconName; label: string; onClick: () => void; danger?: boolean; children?: ReactNode }) {
+  return <button type="button" role="menuitem" className={`menu-item${danger ? ' danger' : ''}`} onClick={onClick}>{children ?? (icon ? <Icon name={icon} /> : null)}{label}</button>;
 }
 
 /** A bottom sheet on phones, a centred dialog when asked. Closes on the scrim, on Escape and on the Android back gesture. */
@@ -105,7 +146,8 @@ export function Sheet({ title, onClose, children, actions, center = false }: { t
       prev?.focus?.();
     };
   }, [onClose]);
-  return (
+  // Drawn at the top of the page, so a sheet opened from a chat window covers the page and not only that window.
+  return createPortal(
     <div className={`scrim${center ? ' center' : ''}`} onClick={onClose}>
       <div ref={ref} className={`sheet${center ? ' dialog' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         {center ? null : <div className="grab" />}
@@ -113,7 +155,8 @@ export function Sheet({ title, onClose, children, actions, center = false }: { t
         <div className="body" style={center ? undefined : { padding: title ? undefined : 0 }}>{children}</div>
         {actions ? <div className="actions">{actions}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -125,11 +168,10 @@ export function Confirm({ title, text, yes, danger, onYes, onClose }: { title: s
   );
 }
 
-export function Toggle({ icon, title, sub, checked, onChange, disabled }: { icon?: IconName; title: string; sub?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+export function Toggle({ title, checked, onChange, disabled }: { title: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <label className="setting">
-      {icon ? <Icon name={icon} className="ico" /> : null}
-      <span className="main">{title}{sub ? <small>{sub}</small> : null}</span>
+      <span className="main">{title}</span>
       <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={title} />
     </label>
   );

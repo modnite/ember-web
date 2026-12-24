@@ -1,6 +1,18 @@
 # Changelog
 
-## Next
+## 0.19.0
+
+- The web app has the Hearth look of the Android and desktop apps: the same colours, icon, sign-in page, chat list, chat, settings and call page. Light, dark and black.
+- On a computer each chat opens as a window inside the page. Drag, resize, maximise or put them away. Phones show one screen at a time. Comfortable and compact sizes, and full screen.
+- New address: https://hearth.cdsrv.com.
+- Message formatting, pinned messages with their history, and search inside a chat.
+- Sticker packs and favourites are the ones on your account. GIF search goes through the server.
+- One emoji set in every Hearth app: Noto.
+- Photo editor (crop, draw, text, hide) and video trimming before sending.
+- Everything shared in a chat, by month, with a viewer for photos, videos, PDFs and text.
+- Calls: background blur or removal, call settings, a people list, focus or grid, fit or fill.
+- Your backup comes back when you sign in, and stays in sync with your other devices.
+- Automatic Away, invites, clearing the pinned history, and notifications without the message text.
 
 - A device whose sound will not start no longer counts as a crash of the app. The next tap or key tries the sound again.
 

@@ -3,7 +3,7 @@ import { usePrefs } from '../lib/prefs';
 import { clearSound, loadSound, saveSound, type SoundSlot } from '../lib/soundFiles';
 import { previewSound } from '../lib/sounds';
 import { useStore } from '../lib/store';
-import { Icon, Sheet } from './kit';
+import { Sheet } from './kit';
 
 const SLOTS: Record<SoundSlot, { title: string; pref: 'messageSound' | 'callSound'; own: string }> = {
   message: { title: 'Message sound', pref: 'messageSound', own: 'Hearth chime' },
@@ -61,8 +61,8 @@ export function SoundRows() {
   const label = (slot: SoundSlot, choice: 'own' | 'none' | 'file'): string => (choice === 'none' ? 'None' : choice === 'file' && names[slot] ? names[slot]! : SLOTS[slot].own);
   return (
     <>
-      <button type="button" className="setting" onClick={() => setOpen('message')}><Icon name="music" className="ico" /><span className="main">Message sound<small>{label('message', message)}</small></span></button>
-      <button type="button" className="setting" onClick={() => setOpen('call')}><Icon name="phone" className="ico" /><span className="main">Ringtone<small>{label('call', call)}</small></span></button>
+      <button type="button" className="setting" onClick={() => setOpen('message')}><span className="main">Message sound</span><span className="value">{label('message', message)}</span></button>
+      <button type="button" className="setting" onClick={() => setOpen('call')}><span className="main">Ringtone</span><span className="value">{label('call', call)}</span></button>
       {open ? <SoundSheet slot={open} onClose={() => setOpen(null)} /> : null}
     </>
   );

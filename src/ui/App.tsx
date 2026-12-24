@@ -1,5 +1,8 @@
+import { hideText } from '../lib/quiet';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
+import { useDesk } from '../lib/desk';
+import { watchIdle } from '../lib/idle';
 import { usePrefs } from '../lib/prefs';
 import { desktopCloseChatWindows, desktopCloseWindow, desktopLayout, desktopOpenChat, desktopReady, desktopSetTitle, isDesktop, isSoloWindow } from '../lib/desktop';
 import { roomTitle } from '../lib/format';
@@ -8,14 +11,16 @@ import { onUpdateReady, reloadForUpdate } from '../lib/update';
 import { CallScreen, RingCard } from './Call';
 import { ChatList } from './ChatList';
 import { ChatScreen } from './ChatScreen';
-import { Icon, type IconName } from './kit';
+import { Desk } from './Desk';
+import type { Tab } from './Home';
 import { Login } from './Login';
 import { People } from './People';
 import { Settings } from './Settings';
+import { tryAgain, useBackup } from '../lib/backupSync';
+import { EarlierPassword } from './Backup';
 import { FirstLook } from './FirstLook';
 import { useAppearanceSetup } from '../lib/appearanceSetup';
 
-type Tab = 'chats' | 'people' | 'settings';
 interface Route { tab: Tab; chatId: string | null }
 
 function parse(hash: string, last: Tab): Route {
@@ -24,8 +29,6 @@ function parse(hash: string, last: Tab): Route {
   if (parts[0] === 'people' || parts[0] === 'settings') return { tab: parts[0], chatId: null };
   return { tab: 'chats', chatId: null };
 }
-
-const NAV: [Tab, string, IconName][] = [['chats', 'Chats', 'chat'], ['people', 'People', 'people'], ['settings', 'Settings', 'settings']];
 
 function useWide(): boolean {
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 900px)').matches);
@@ -60,21 +63,40 @@ function SoloChat({ roomId }: { roomId: string }) {
   return <ChatScreen roomId={roomId} onBack={desktopCloseWindow} onClose={desktopCloseWindow} wide />;
 }
 
+/** The line at the bottom of the list. "Connecting" waits a moment, so a short drop does not flicker. */
+function StatusLine() {
+  const online = useStore((s) => s.online);
+  const linked = useStore((s) => s.connected);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (linked && online) { setSlow(false); return; }
+    const t = window.setTimeout(() => setSlow(true), 3000);
+    return () => window.clearTimeout(t);
+  }, [linked, online]);
+  const backup = useBackup((s) => s.now);
+  if (backup === 'restoring') return <div className="status-line" role="status"><span>Restoring your backup</span><progress /></div>;
+  if (backup === 'failed') return <div className="status-line bad" role="status"><i data-state="bad" /><span>Couldn't restore your backup</span><button type="button" onClick={() => void tryAgain()}>Try again</button></div>;
+  return <div className="status-line" role="status"><i data-state={!slow ? 'on' : online ? 'wait' : 'off'} /><span>{!slow ? `Connected · ${location.host}` : online ? 'Connecting…' : 'Offline'}</span></div>;
+}
+
 export function App() {
   const setup = useAppearanceSetup();
   const boot = useStore((s) => s.boot);
   useEffect(() => { if (boot === 'ready' && setup.pending) setup.finish(); }, [boot, setup.pending, setup.finish]);
   const toast = useStore((s) => s.toast);
-  const online = useStore((s) => s.online);
-  const rooms = useStore((s) => s.rooms);
-  const requests = useStore((s) => s.contacts.incoming.length);
-  const chatWindows = usePrefs((s) => s.desktopChatWindows);
+    const chatWindows = usePrefs((s) => s.desktopChatWindows);
   const theme = usePrefs((s) => s.theme);
   const accent = usePrefs((s) => s.accent);
   const wallpaper = usePrefs((s) => s.wallpaper);
   const doodles = usePrefs((s) => s.doodles);
   const wallpaperDim = usePrefs((s) => s.wallpaperDim);
   const wallpaperPhoto = usePrefs((s) => s.wallpaperPhoto);
+  const compact = usePrefs((s) => s.compact);
+  const framed = usePrefs((s) => s.framedTiles);
+  useEffect(() => { document.documentElement.dataset.tiles = framed ? 'framed' : 'plain'; }, [framed]);
+  const showText = usePrefs((s) => s.showText);
+  useEffect(() => { void hideText(!showText); }, [showText]);
+  useEffect(() => { document.documentElement.dataset.size = compact ? 'compact' : 'comfortable'; }, [compact]);
   const wide = useWide();
   const [last, setLast] = useState<Tab>('chats');
   const [hash, setHash] = useState(location.hash);
@@ -88,7 +110,7 @@ export function App() {
     q.addEventListener('change', on);
     return () => q.removeEventListener('change', on);
   }, [theme, accent, wallpaper, doodles, wallpaperDim]);
-  useEffect(() => { void useStore.getState().init(); onUpdateReady(() => setUpdate(true)); }, []);
+  useEffect(() => { void useStore.getState().init(); watchIdle(); onUpdateReady(() => setUpdate(true)); }, []);
   useEffect(() => {
     const on = (): void => setHash(location.hash);
     window.addEventListener('hashchange', on);
@@ -111,6 +133,15 @@ export function App() {
     if (isDesktop() && !isSoloWindow() && usePrefs.getState().desktopChatWindows) openChatWindow(id);
     else go(`#/chat/${encodeURIComponent(id)}`);
   }, [go, openChatWindow]);
+  // On a computer a chat opens in a window on the page, so a link to one becomes a window and the address goes back to the list.
+  const desk = wide && !isDesktop() && boot === 'ready';
+  useEffect(() => {
+    if (!desk || !route.chatId) return;
+    useDesk.getState().open(route.chatId);
+    history.replaceState(null, '', `#/${last === 'chats' ? '' : last}`);
+    setHash(location.hash);
+  }, [desk, route.chatId, last]);
+  const openTab = useCallback((t: Tab) => go(t === 'chats' ? '#/' : `#/${t}`), [go]);
   const solo = isSoloWindow();
   // With a window per chat the main window is only the list, so it is kept thin and has no empty pane beside it.
   const listOnly = isDesktop() && !solo && chatWindows;
@@ -158,32 +189,21 @@ export function App() {
     );
   }
 
-  const unread = rooms.filter((r) => !r.archived).reduce((n, r) => n + r.unread, 0);
-  const chatOpen = !!route.chatId;
-  const screen = chatOpen && !listOnly ? 'chat' : 'list';
-  const nav = (
-    <nav className="bottom-nav" aria-label="Sections">
-      {NAV.map(([tab, label, icon]) => (
-        <button key={tab} type="button" aria-current={route.tab === tab ? 'page' : undefined} onClick={() => go(tab === 'chats' ? '#/' : `#/${tab}`)}>
-          <span className="pill"><Icon name={icon} />{tab === 'chats' && unread > 0 ? <span className="badge">{unread > 99 ? '99+' : unread}</span> : null}{tab === 'people' && requests > 0 ? <span className="badge">{requests}</span> : null}</span>
-          {label}
-        </button>
-      ))}
-    </nav>
+  const list = (
+    <div className="pane-list">
+      {/* Ordinary content in the list, not a floating bar: ad blockers hide fixed bottom banners,
+          and this is a browser refresh, not an advertisement. */}
+      {update ? <div className="top-note sync-note" role="status"><span style={{ flex: 1 }}>A new version is ready.</span><button type="button" onClick={reloadForUpdate}>Reload</button></div> : null}
+      {route.tab === 'chats' ? <ChatList activeId={route.chatId} onOpen={openChat} onTab={openTab} /> : route.tab === 'people' ? <People onOpenChat={openChat} onTab={openTab} /> : <Settings onTab={openTab} onOpen={openChat} />}
+      <StatusLine />
+    </div>
   );
 
   return (
-    <div className={listOnly ? 'app list-only' : 'app'} data-screen={screen}>
-      <div className="pane-list">
-        {/* Ordinary content in the list, not a floating bar: ad blockers hide fixed bottom banners,
-            and this is a browser refresh, not an advertisement. */}
-        {update ? <div className="top-note sync-note" role="status"><span style={{ flex: 1 }}>A new version is ready.</span><button type="button" onClick={reloadForUpdate}>Reload</button></div> : null}        {!online ? <div className="top-note" role="status">You are offline. Messages wait until you are back.</div> : null}
-        {route.tab === 'chats' ? <ChatList activeId={route.chatId} onOpen={openChat} onOpenWindow={isDesktop() ? openChatWindow : undefined} /> : route.tab === 'people' ? <People onOpenChat={openChat} /> : <Settings />}
-        {nav}
-      </div>
-      {listOnly ? null : <main className="pane-main">
-        {route.chatId ? <ChatScreen key={route.chatId} roomId={route.chatId} onBack={back} onClose={back} wide={wide} /> : wide ? <div className="empty-main"><img src="/icons/icon-192.png" alt="" /><p>Pick a chat, or start a new one.</p></div> : null}
-      </main>}
+    <div className={listOnly ? 'app list-only' : desk ? 'app on-desk' : 'app'} data-screen={route.chatId && !listOnly && !desk ? 'chat' : 'list'}>
+      {desk ? <Desk>{list}</Desk> : list}
+      {!desk && !listOnly && route.chatId ? <main className="pane-main"><ChatScreen key={route.chatId} roomId={route.chatId} onBack={back} onClose={back} wide={wide} /></main> : null}
+      <EarlierPassword />
       <RingCard />
       <CallScreen />
       {toast ? <div className="toast" role="status" aria-live="polite">{toast.text}</div> : null}

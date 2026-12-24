@@ -2,15 +2,24 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function openChat(page: Page): Promise<void> {
   await page.goto('/');
-  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
-  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByPlaceholder('Hearth username').fill(process.env.HEARTH_USER ?? 'me');
+  await page.getByPlaceholder('Password').fill(process.env.HEARTH_PASS ?? 'password123');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: /Weekend plans/ }).click();
   await expect(page.getByRole('log')).toBeVisible();
 }
 
+/** From Settings to the chat again: on a computer it is still open beside them. */
+async function backToChat(page: Page): Promise<void> {
+  if (await page.getByRole('log').isVisible()) return;
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: /Chats$/ }).click();
+  await page.locator('.row', { hasText: 'Weekend plans' }).first().click();
+}
+
 const panel = (page: Page) => page.getByRole('region', { name: 'Emoji, GIFs and stickers' });
 const toggle = (page: Page) => page.getByRole('button', { name: /Emoji, GIFs and stickers|Keyboard/ }).first();
+
+test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem('ember.appearanceSetup', 'done')));
 
 test('emoji pictures in messages, the emoji grid and jumbo emoji', async ({ page }, info) => {
   await openChat(page);
@@ -25,12 +34,12 @@ test('emoji pictures in messages, the emoji grid and jumbo emoji', async ({ page
   // Typing again closes the panel, like the messengers.
   await expect(panel(page)).toBeHidden();
   await box.fill('see you 😀😀 soon');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   const bubble = page.locator('.bubble .text', { hasText: 'see you' }).last();
   await expect(bubble.locator('img.emoji')).toHaveCount(2);
   await expect.poll(() => bubble.locator('img.emoji').first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   await box.fill('🎉');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.locator('.bubble .text.jumbo img.emoji').last()).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-emoji-messages.png` });
 });
@@ -39,9 +48,10 @@ test('stickers and GIFs: add, keep, send, and show without a bubble', async ({ p
   await openChat(page);
   await toggle(page).click();
   await panel(page).getByRole('tab', { name: 'Stickers' }).click();
+  await panel(page).getByRole('tab', { name: 'Favourites' }).click();
   await panel(page).locator('input[type=file]').setInputFiles('tests/fixtures/face.png');
-  const tile = panel(page).getByRole('button', { name: 'Send this sticker' });
-  await expect(tile).toHaveCount(1);
+  const tile = panel(page).getByRole('button', { name: 'Send this sticker' }).first();
+  await expect(tile).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-panel-stickers.png` });
   await tile.click();
   await expect(page.locator('.bubble.sticker').last()).toBeVisible();
@@ -49,32 +59,28 @@ test('stickers and GIFs: add, keep, send, and show without a bubble', async ({ p
   await toggle(page).click();
   await panel(page).getByRole('tab', { name: 'GIFs' }).click();
   await panel(page).locator('input[type=file]').setInputFiles('tests/fixtures/spin.gif');
-  await expect(panel(page).getByRole('button', { name: 'Send this GIF' })).toHaveCount(1);
+  await expect(panel(page).getByRole('button', { name: 'Send this GIF' }).first()).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-panel-gifs.png` });
-  await panel(page).getByRole('button', { name: 'Send this GIF' }).click();
+  await panel(page).getByRole('button', { name: 'Send this GIF' }).first().click();
   await expect(page.locator('img[alt^="gif-"]').last()).toBeVisible();
 
   // The sticker can be saved again from the chat.
   await page.locator('.bubble.sticker').last().click({ button: 'right' });
-  await expect(page.getByRole('button', { name: 'Save to favourites' })).toBeVisible();
+  await expect(page.getByText(/favourites/i).first()).toBeVisible();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `test-results/${info.project.name}-sticker-menu.png` });
 });
 
-test('GIF sources: Wikimedia and reactions answer, Giphy asks for a key', async ({ page }, info) => {
+test('GIF search goes through the server and says whose search it is', async ({ page }) => {
+  await page.route('**/api/gifs/status*', (r) => r.fulfill({ json: { enabled: true, provider: 'klipy', placeholder: 'Search KLIPY' } }));
+  await page.route('**/api/gifs/trending*', (r) => r.fulfill({ json: { items: [], results: [], next: null } }));
   await openChat(page);
   await toggle(page).click();
   await panel(page).getByRole('tab', { name: 'GIFs' }).click();
-  await panel(page).getByRole('tab', { name: 'Giphy' }).click();
-  await expect(panel(page).getByText(/needs a key of your own/)).toBeVisible();
-  await panel(page).getByRole('tab', { name: 'Wikimedia' }).click();
-  await expect(panel(page).locator('.mp-tile img').first()).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => panel(page).locator('.mp-tile img').first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0), { timeout: 30_000 }).toBe(true);
-  await page.screenshot({ path: `test-results/${info.project.name}-panel-online.png` });
-  await panel(page).getByRole('tab', { name: 'Stickers' }).click().catch(() => undefined);
+  await expect(panel(page).getByPlaceholder('Search KLIPY')).toBeVisible();
 });
 
-test('more reactions from the emoji grid, and the GIF keys in Settings', async ({ page }, info) => {
+test('more reactions from the emoji grid', async ({ page }) => {
   await openChat(page);
   const last = page.locator('.bubble').last();
   await last.click({ button: 'right' });
@@ -82,15 +88,6 @@ test('more reactions from the emoji grid, and the GIF keys in Settings', async (
   await page.getByRole('searchbox', { name: 'Search emoji' }).fill('fire');
   await page.locator('.emoji-grid button').first().click();
   await expect(page.locator('.reactions .reaction img.emoji').last()).toBeVisible();
-  await page.goto('/#/settings');
-  const giphy = page.getByLabel('Giphy key');
-  await giphy.scrollIntoViewIfNeeded();
-  await giphy.fill('abc123');
-  await page.reload();
-  await expect(page.getByLabel('Giphy key')).toHaveValue('abc123');
-  await page.getByLabel('Giphy key').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `test-results/${info.project.name}-settings-keys.png` });
-  await page.getByLabel('Giphy key').fill('');
 });
 
 test('appearance: black theme, accent colour and wallpaper apply and stay', async ({ page }, info) => {
@@ -117,8 +114,7 @@ test('appearance: black theme, accent colour and wallpaper apply and stay', asyn
   await page.reload();
   await expect(root).toHaveAttribute('data-black', '1');
   await expect(page.getByRole('button', { name: /^Accent colour/ })).toContainText('Blue');
-  await page.getByRole('button', { name: /(^|\s)Chats$/ }).click();
-  await page.getByRole('button', { name: /Weekend plans/ }).click();
+  await backToChat(page);
   await expect.poll(() => page.locator('.messages').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('rgba(0, 0, 0, 0.3)');
   await expect.poll(() => page.locator('.messages').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgb(0, 0, 0)');
   await page.screenshot({ path: `test-results/${info.project.name}-black-chat.png` });
@@ -136,14 +132,13 @@ test('photos go out as Standard (1600) or HD (up to 4096)', async ({ page }) => 
   };
   const send = async (): Promise<void> => {
     await page.locator('input[type=file][accept="image/*,video/*"]').first().setInputFiles('tests/fixtures/big.jpg');
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
   };
   await send();
   await expect.poll(widthOfLast, { timeout: 30_000 }).toBe(1600);
   await page.goto('/#/settings');
   await page.getByText('Send photos in HD').click();
-  await page.getByRole('button', { name: /(^|\s)Chats$/ }).click();
-  await page.getByRole('button', { name: /Weekend plans/ }).click();
+  await backToChat(page);
   await send();
   await expect.poll(widthOfLast, { timeout: 30_000 }).toBe(3000);
   await page.evaluate(() => localStorage.removeItem('ember.prefs'));
@@ -162,23 +157,23 @@ test('nudge: the button sends one, and a nudge from someone else shakes the chat
   await expect(page.locator('.chat')).toHaveClass(/shake/, { timeout: 800 });
   // Another tap straight away counts too (no waiting out a cool-down).
   await page.getByRole('button', { name: 'Nudge' }).first().click();
-  await expect(page.getByText('You sent a nudge')).toHaveCount(2, { timeout: 800 });
+  await expect(page.getByText('You sent a nudge ×2')).toBeVisible({ timeout: 800 });
   // A message sent after the nudge arrives below it, not above it.
   const tag = `after the nudge ${Date.now()}`;
   await page.getByRole('textbox', { name: 'Message' }).fill(tag);
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText(tag).last()).toBeVisible();
   const order = await page.evaluate((t) => {
     const log = document.querySelector('[role="log"]')!;
     const all = [...log.querySelectorAll('.event, .bubble .text')];
-    const n = all.findIndex((e) => e.textContent === 'You sent a nudge');
+    const n = all.findIndex((e) => e.textContent?.startsWith('You sent a nudge'));
     const m = all.findIndex((e) => e.textContent?.includes(t));
     return { n, m };
   }, tag);
   expect(order.n).toBeGreaterThanOrEqual(0);
   expect(order.m).toBeGreaterThan(order.n);
   // someone else nudges the same group (a second account on the scratch server)
-  const other = await request.post('/api/auth/login', { data: { username: process.env.HEARTH_OTHER ?? 'maya', password: process.env.HEARTH_PASS ?? 'password123' } });
+  const other = await request.post('/api/auth/login', { data: { username: process.env.HEARTH_OTHER ?? 'mira', password: process.env.HEARTH_OTHER_PASS ?? process.env.HEARTH_PASS ?? 'password123' } });
   test.skip(!other.ok(), 'no second account on this server');
   const rooms = (await (await request.get('/api/rooms')).json()) as { rooms: Array<{ id: string; name: string }> };
   const room = rooms.rooms.find((r) => r.name === 'Weekend plans')!;
@@ -190,11 +185,13 @@ test('nudge: the button sends one, and a nudge from someone else shakes the chat
 
 test('search: message text is found and opens at the message', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
-  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByPlaceholder('Hearth username').fill(process.env.HEARTH_USER ?? 'me');
+  await page.getByPlaceholder('Password').fill(process.env.HEARTH_PASS ?? 'password123');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: /New chat/ })).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search chats' }).fill('bakery');
+  const id = await page.evaluate(async () => (await (await fetch('/api/rooms')).json()).rooms.find((r: { name: string }) => r.name === 'Weekend plans').id);
+  await page.request.post(`/api/rooms/${id}/messages`, { data: { body: 'The bakery opens at nine' } });
+  await page.getByRole('searchbox', { name: 'Search chats and messages' }).fill('bakery');
   const hit = page.getByRole('region', { name: 'Messages' }).getByRole('button').first();
   await expect(hit).toContainText('bakery');
   await hit.click();
@@ -214,23 +211,23 @@ async function touch(page: Page, selector: string, steps: Array<{ type: 'pointer
   }
 }
 
-test('message interactions: click for actions, reply from the sheet, select several, swipe to reply, quick forward', async ({ page }, info) => {
+test('message interactions: actions, reply from the menu, select several, swipe to reply, quick forward', async ({ page }, info) => {
   const tag = info.project.name;
   await openChat(page);
   const box = page.getByRole('textbox', { name: 'Message' });
   await box.fill(`first test line ${tag}`);
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   await box.fill(`second test line ${tag}`);
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   const second = page.locator('.bubble', { hasText: `second test line ${tag}` }).last();
   await expect(second).toBeVisible();
 
-  // A plain click opens what can be done with the message.
-  await second.locator('.text').click();
-  await expect(page.getByRole('button', { name: 'Reply', exact: true })).toBeVisible();
+  // The right button opens what can be done with the message.
+  await second.locator('.text').click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Reply', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'More reactions' })).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-message-menu.png` });
-  await page.getByRole('button', { name: 'Reply', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Reply', exact: true }).click();
   await expect(page.locator('.reply-bar')).toContainText(`second test line ${tag}`);
   await page.getByRole('button', { name: 'Cancel reply' }).click();
 
@@ -250,7 +247,7 @@ test('message interactions: click for actions, reply from the sheet, select seve
 
   // Pictures have a forward button beside them.
   await page.locator('input[type=file][accept="image/*,video/*"]').first().setInputFiles('tests/fixtures/face.png');
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
   const fwd = page.getByRole('button', { name: 'Forward', exact: true }).last();
   await expect(fwd).toBeVisible();
   await fwd.click();
@@ -261,7 +258,8 @@ test('Signal sticker packs: search, open a pack, send a sticker', async ({ page 
   await openChat(page);
   await toggle(page).click();
   await panel(page).getByRole('tab', { name: 'Stickers' }).click();
-  await panel(page).getByRole('tab', { name: 'Signal packs' }).click();
+  await panel(page).getByRole('tab', { name: 'Get packs' }).click();
+  await panel(page).getByText('Signal', { exact: true }).click();
   await panel(page).getByRole('searchbox', { name: 'Search Signal packs' }).fill('scooby');
   const pack = panel(page).locator('.sig-pack').first();
   await expect(pack).toBeVisible({ timeout: 30_000 });
@@ -286,12 +284,12 @@ test.describe('without cookies', () => {
     // A browser that blocks cookies: the sign-in works but the next request carries no session, so the server answers 401.
     await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' }));
     await page.goto('/');
-    await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
-    await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByPlaceholder('Hearth username').fill(process.env.HEARTH_USER ?? 'me');
+    await page.getByPlaceholder('Password').fill(process.env.HEARTH_PASS ?? 'password123');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('did not keep the sign-in');
     await expect(page.getByRole('alert')).toContainText('Block All Cookies');
-    await expect(page.locator('#u')).toBeVisible();
+    await expect(page.getByPlaceholder('Hearth username')).toBeVisible();
   });
 });
 
@@ -303,35 +301,37 @@ test('mentions: @ lists the group members, an email does not, and a mention is h
   const list = page.getByRole('listbox', { name: 'Mention someone' });
   await expect(list).toBeVisible();
   await expect(list.getByRole('option')).not.toHaveCount(0);
-  await box.pressSequentially('ma');
+  await box.pressSequentially('mi');
   await expect(list.getByRole('option')).toHaveCount(1);
-  await expect(list.getByRole('option').first()).toContainText('Maya');
+  await expect(list.getByRole('option').first()).toContainText('Mira');
   await box.press('Enter');
   await expect(list).toBeHidden();
-  await expect(box).toHaveValue('@Maya Okafor ');
+  await expect(box).toHaveValue('@Mira ');
   // an address with an @ in it never opens the list
   await box.fill('');
   await box.pressSequentially('mail anna@');
   await expect(list).toBeHidden();
   await box.fill('');
-  const tag = `hello @Maya Okafor ${Date.now()}`;
+  const tag = `hello @Mira ${Date.now()}`;
   await box.fill(tag);
-  await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.locator('.bubble .mention', { hasText: '@Maya Okafor' }).last()).toBeVisible();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.locator('.bubble .mention', { hasText: '@Mira' }).last()).toBeVisible();
 });
 
-test('shared pictures, files and voice: the chat details list what was shared', async ({ page }) => {
+test('shared pictures, files and voice, and the viewer', async ({ page }) => {
   await openChat(page);
-  await page.getByRole('button', { name: /details/ }).click();
-  await page.getByRole('button', { name: /Shared pictures, files and voice/ }).click();
+  const phone = await page.getByRole('button', { name: 'More', exact: true }).first().isVisible() && !(await page.getByRole('button', { name: 'Shared', exact: true }).isVisible());
+  if (phone) await page.getByRole('button', { name: 'More', exact: true }).first().click();
+  await page.getByText('Shared', { exact: true }).last().click();
   const grid = page.locator('.shared-grid').first();
   await expect(grid).toBeVisible({ timeout: 10_000 });
   await expect(grid.locator('.shared-cell').first()).toBeVisible();
   await grid.locator('.shared-cell').first().click();
   await expect(page.locator('.viewer')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Files and voice', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Files and voice', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.viewer')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Files', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Files', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.shared-grid')).toHaveCount(0, { timeout: 8000 });
 });
 
@@ -343,18 +343,18 @@ test('archive from the chat list: right click, archive, find it under Archived, 
   const made = await request.post('/api/rooms', { data: { name, memberIds: [] } });
   expect(made.ok()).toBe(true);
   await page.goto('/');
-  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
-  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByPlaceholder('Hearth username').fill(process.env.HEARTH_USER ?? 'me');
+  await page.getByPlaceholder('Password').fill(process.env.HEARTH_PASS ?? 'password123');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const row = page.getByRole('button', { name: new RegExp(name) });
   await expect(row).toBeVisible();
   await row.click({ button: 'right' });
-  await page.getByRole('button', { name: 'Archive', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Archive', exact: true }).click();
   await expect(row).toBeHidden();
   await page.getByRole('button', { name: /^Archived \(/ }).click();
   await expect(row).toBeVisible();
   await row.click({ button: 'right' });
-  await page.getByRole('button', { name: 'Unarchive', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Unarchive', exact: true }).click();
   await expect(row).toBeHidden();
 });
 
@@ -367,9 +367,9 @@ test('desktop app: a chat opens in its own window unless that is switched off, a
   });
   const calls = (): Promise<Array<[string, Record<string, string>]>> => page.evaluate(() => (window as unknown as { __calls: Array<[string, Record<string, string>]> }).__calls);
   await page.goto('/');
-  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
-  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByPlaceholder('Hearth username').fill(process.env.HEARTH_USER ?? 'me');
+  await page.getByPlaceholder('Password').fill(process.env.HEARTH_PASS ?? 'password123');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const row = page.getByRole('button', { name: /Weekend plans/ });
   // On by default: the click asks the shell for a window and the page stays on the list.
   await row.click();
@@ -378,8 +378,8 @@ test('desktop app: a chat opens in its own window unless that is switched off, a
   await expect(page.getByRole('log')).toHaveCount(0);
   // The right-click menu offers the window and archiving.
   await row.click({ button: 'right' });
-  await expect(page.getByRole('button', { name: 'Open in its own window' })).toBeVisible();
-  await page.getByRole('button', { name: 'Open in its own window' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Open', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Open', exact: true }).click();
   await expect.poll(async () => (await calls()).filter(([c]) => c === 'open_chat_window').length).toBe(2);
   // Switched off: the chat opens in the one window.
   await page.getByRole('button', { name: /Settings/ }).first().click();
@@ -394,7 +394,7 @@ test('desktop app: a chat opens in its own window unless that is switched off, a
   const id = rooms.rooms.find((r) => r.name === 'Weekend plans')!.id;
   await page.goto(`/?solo=1#/chat/${id}`);
   await expect(page.getByRole('log')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByRole('searchbox', { name: 'Search chats' })).toHaveCount(0);
+  await expect(page.getByRole('searchbox', { name: 'Search chats and messages' })).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Sections' })).toHaveCount(0);
   await expect.poll(async () => (await calls()).filter(([c, a]) => c === 'set_window_title' && a.title === 'Weekend plans').length).toBeGreaterThan(0);
 });

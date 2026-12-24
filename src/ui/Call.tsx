@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { VideoTrack } from 'livekit-client';
-import { canShareScreen, cancelLobby, connectCall, dismissError, flipCamera, leaveCall, setFit, setLobby, setMinimized, toggleCamera, toggleMic, toggleMuteForMe, SHARE_QUALITIES, savedShareChoice, startScreenShare, stopScreenShare, useCall, type CallPerson, type ShareChoice } from '../lib/call';
-import { isDesktop } from '../lib/desktop';
+import { RoomFilter } from '../lib/background';
+import { canShareScreen, cancelLobby, connectCall, dismissError, flipCamera, leaveCall, setLobby, setMinimized, startScreenShare, stopScreenShare, toggleCamera, toggleMic, toggleMuteForMe, useCall, type CallPerson } from '../lib/call';
 import { roomPeer, roomTitle } from '../lib/format';
-import { realtime } from '../lib/realtime';
 import { usePrefs } from '../lib/prefs';
+import { realtime } from '../lib/realtime';
 import { ringUntilStopped } from '../lib/sounds';
 import { useStore } from '../lib/store';
-import { Avatar, Icon, Sheet, type IconName } from './kit';
+import { CallSettings } from './CallSettings';
+import { Avatar, Icon, type IconName } from './kit';
 import { LobbyDevices } from './LobbyDevices';
 
 function CallButton({ icon, label, onClick, pressed, className = '' }: { icon: IconName; label: string; onClick: () => void; pressed?: boolean; className?: string }) {
@@ -26,29 +27,21 @@ function TrackVideo({ track, mirror }: { track?: VideoTrack; mirror?: boolean })
   return <video ref={ref} autoPlay playsInline muted className={mirror ? 'mirrored' : undefined} />;
 }
 
-function Tile({ p, big, onFocus }: { p: CallPerson; big?: boolean; onFocus?: () => void }) {
+function Tile({ p, small, onClick, onLarge }: { p: CallPerson; small?: boolean; onClick: (e: React.MouseEvent) => void; onLarge: () => void }) {
   const mirrorSelf = usePrefs((s) => s.mirrorSelf);
-  const fitAll = useCall((s) => s.fit);
-  // Per tile: null follows the call-wide choice. A shared screen starts out fitted so nothing is cut off.
-  const [own, setOwn] = useState<boolean | null>(null);
+  const fitVideo = usePrefs((s) => s.fitVideo);
   const facing = useCall((s) => s.facing);
   const user = useStore((s) => s.users[p.userId]);
   const screen = !!p.screen;
   const track = p.screen ?? p.camera;
   const mirror = p.isLocal && !screen && mirrorSelf && facing === 'user';
   const hasPicture = !!track && (p.camOn || screen);
-  const fitted = own ?? (screen ? true : fitAll);
-  const tileEl = useRef<HTMLDivElement>(null);
-  const toggleFull = (): void => { if (document.fullscreenElement) void document.exitFullscreen(); else void tileEl.current?.requestFullscreen().catch(() => undefined); };
+  const name = p.isLocal ? 'You' : p.name;
   return (
-    <div ref={tileEl} className={`tile${p.speaking ? ' speaking' : ''}${mirror ? ' mirror' : ''}${fitted ? ' contain' : ''}`} data-big={big ? '1' : undefined}>
-      {hasPicture ? <TrackVideo track={track} mirror={mirror} /> : <Avatar user={user} name={p.name} size={88} />}
-      {p.isLocal ? null : <button type="button" className={`tile-mute${p.mutedByMe ? ' on' : ''}`} aria-pressed={p.mutedByMe} aria-label={p.mutedByMe ? `Hear ${p.name} again` : `Mute ${p.name} for me`} title={p.mutedByMe ? 'Hear again' : 'Mute for me'} onClick={() => toggleMuteForMe(p.identity)}><Icon name={p.mutedByMe ? 'volumeOff' : 'volume'} /></button>}
-      {screen && !p.isLocal ? <button type="button" className="tile-full" aria-label="Full screen" title="Full screen" onClick={toggleFull}><Icon name="fullscreen" /></button> : null}
-      {onFocus ? <button type="button" className="tile-focus" onClick={onFocus}>{big ? 'Back to grid' : 'Focus'}</button> : null}
-      {hasPicture ? <button type="button" className="tile-fit" aria-label={fitted ? `Fill the tile with ${p.isLocal ? 'your picture' : p.name}` : `Fit ${p.isLocal ? 'your picture' : p.name} in the tile`} title={fitted ? 'Fill' : 'Fit'} onClick={() => setOwn(!fitted)}><Icon name={fitted ? 'fullscreen' : 'fullscreenExit'} /></button> : null}
-      <span className="label">{p.isLocal ? 'You' : p.name}{p.mutedByMe ? <Icon name="volumeOff" className="mic-ico" /> : null}{!p.micOn ? <Icon name="micOff" className="mic-ico" /> : null}</span>
-    </div>
+    <button type="button" className={`tile${p.speaking && !screen ? ' speaking' : ''}${mirror ? ' mirror' : ''}${screen || fitVideo ? ' contain' : ''}${hasPicture ? ' pictured' : ''}`} aria-label={screen ? `${name}, shared screen` : name} onClick={onClick} onDoubleClick={onLarge}>
+      {hasPicture ? <TrackVideo track={track} mirror={mirror} /> : <Avatar user={user} name={p.name} size={small ? 56 : 104} presence="online" />}
+      <span className="label">{!screen && (!p.micOn || p.mutedByMe) ? <Icon name="micOff" className="mic-ico" /> : null}<span>{name}</span></span>
+    </button>
   );
 }
 
@@ -57,21 +50,60 @@ const elapsed = (from: number, now: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+const GAP = 10;
+
+/** How many columns give everyone the largest picture in a space of this size. */
+export function columnsFor(n: number, width: number, height: number): number {
+  let best = 1;
+  let most = 0;
+  for (let c = 1; c <= n; c++) {
+    const rows = Math.ceil(n / c);
+    const w = (width - GAP * (c - 1)) / c;
+    const h = (height - GAP * (rows - 1)) / rows;
+    const size = Math.min(w / 1.3, h);
+    if (size > most + 0.5) { most = size; best = c; }
+  }
+  return best;
+}
+
+type Panel = 'people' | 'settings' | null;
+
 export function CallScreen() {
-  const [focus, setFocus] = useState<string | null>(null);
-  const [shareMenu, setShareMenu] = useState(false);
+  const battery = usePrefs((s) => s.lowBatteryNotes);
+  const [large, setLarge] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  /** The person whose menu is open, and where it was asked for. */
+  const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null);
+  const [gone, setGone] = useState<string[]>([]);
   const c = useCall();
-  useEffect(() => setFocus(null), [c.roomId]);
+  const stage = useRef<HTMLDivElement>(null);
+  const [space, setSpace] = useState({ w: 800, h: 600 });
   const room = useStore((s) => s.rooms.find((r) => r.id === c.roomId));
   const me = useStore((s) => s.me)!;
   const [now, setNow] = useState(Date.now());
+  useEffect(() => { setLarge(null); setPanel(null); setMenu(null); setGone([]); }, [c.roomId]);
   useEffect(() => {
     if (c.phase !== 'connected') return;
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [c.phase]);
-  const [dismissed, setDismissed] = useState(false);
-  useEffect(() => setDismissed(false), [c.lowBattery]);
+  const shows = c.phase === 'connected' || c.phase === 'connecting';
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const look = (): void => setSpace({ w: el.clientWidth, h: el.clientHeight });
+    look();
+    const o = new ResizeObserver(look);
+    o.observe(el);
+    return () => o.disconnect();
+  }, [shows, c.minimized]);
+  const open = !!panel || !!menu;
+  useEffect(() => {
+    if (!open) return;
+    const on = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); setPanel(null); setMenu(null); } };
+    window.addEventListener('keydown', on, true);
+    return () => window.removeEventListener('keydown', on, true);
+  }, [open]);
 
   if (c.phase === 'idle') return null;
   const title = room ? roomTitle(room, me.id) : 'Call';
@@ -81,65 +113,81 @@ export function CallScreen() {
       <div className="call" role="alertdialog" aria-label="Call problem">
         <div className="lobby" style={{ textAlign: 'center' }}>
           <h2>The call could not start</h2>
-          <p style={{ opacity: 0.8 }}>{c.error}</p>
+          <p>{c.error}</p>
           <button className="btn" onClick={dismissError}>Close</button>
         </div>
       </div>
     );
   }
   const people = c.people;
-  const sharer = people.find((p) => p.screen);
-  // A share is its own tile: the presenter's camera remains in the participant strip.
-  const tiles = [...people.filter((p) => p.screen), ...people.map((p) => ({ ...p, screen: undefined }))];
-  const tileKey = (p: CallPerson): string => p.identity + (p.screen ? ':screen' : ':camera');
-  const focused = tiles.find((p) => tileKey(p) === focus) ?? (sharer && focus !== ':grid' ? tiles[0] : undefined);
-  const shown = focused ? [focused, ...tiles.filter((p) => p !== focused)] : tiles;
-  const peerBattery = Object.values(c.peerBattery);
   if (c.minimized) return <Mini title={title} people={people} elapsed={c.phase === 'connected' ? elapsed(c.startedAt, now) : 'Connecting…'} />;
+  const sharer = people.find((p) => p.screen);
+  // A shared screen is its own tile: the camera of whoever shares stays with everyone else's.
+  const tiles = [...people.filter((p) => p.screen), ...people.map((p) => ({ ...p, screen: undefined }))];
+  const keyOf = (p: CallPerson): string => p.identity + (p.screen ? ':screen' : ':camera');
+  const big = tiles.find((p) => keyOf(p) === large) ?? (sharer && large !== 'grid' ? tiles[0] : undefined);
+  const rest = tiles.filter((p) => p !== big);
+  const columns = columnsFor(tiles.length || 1, space.w, space.h);
+  const firstOther = tiles.find((p) => !p.isLocal) ?? tiles[0];
+  const focusOn = (on: boolean): void => setLarge(on ? (firstOther ? keyOf(firstOther) : null) : 'grid');
+  const toggleLarge = (p: CallPerson): void => setLarge(big && keyOf(big) === keyOf(p) ? 'grid' : keyOf(p));
+  const ask = (p: CallPerson) => (e: React.MouseEvent): void => { setPanel(null); setMenu({ key: keyOf(p), x: e.clientX, y: e.clientY }); };
+  const chosen = menu ? tiles.find((p) => keyOf(p) === menu.key) : undefined;
+  const notes = [
+    ...(battery && c.lowBattery !== null ? [{ id: `me${c.lowBattery}`, text: `Your battery is at ${c.lowBattery}%` }] : []),
+    ...(battery ? Object.values(c.peerBattery) : []).map((b) => ({ id: b.name + b.level, text: `${b.name}'s battery is at ${b.level}%` })),
+  ].filter((x) => !gone.includes(x.id));
+  const flip = (what: Panel): void => { setMenu(null); setPanel((p) => (p === what ? null : what)); };
   return (
     <div className="call" role="dialog" aria-modal="true" aria-label={`Call with ${title}`}>
       <div className="call-top">
-        <button type="button" className="call-btn small" aria-label="Back to your chats. The call keeps going." title="Back to chats" onClick={() => setMinimized(true)}><Icon name="down" /></button>
-        <div className="grow"><b>{title}</b><small>{c.phase === 'connecting' ? 'Connecting…' : people.length < 2 ? 'Ringing…' : elapsed(c.startedAt, now)}</small></div>
-        <button type="button" className="call-btn small" aria-label={c.fit ? 'Fill every tile' : 'Fit every picture'} aria-pressed={c.fit} title={c.fit ? 'Fill' : 'Fit'} onClick={() => setFit(!c.fit)}><Icon name={c.fit ? 'fullscreen' : 'fullscreenExit'} /></button>
+        <button type="button" className="call-back" aria-label="Back to chats" title="Back to chats" onClick={() => setMinimized(true)}><Icon name="back" /></button>
+        <div className="grow"><b>{title}</b><small><i className="on" />{c.phase === 'connecting' ? 'Connecting…' : people.length < 2 ? 'Ringing…' : `${people.length} connected · ${elapsed(c.startedAt, now)}`}</small></div>
+        {c.sharing ? <button type="button" className="stop-share" onClick={() => void stopScreenShare()}>Stop sharing</button> : null}
       </div>
-      {c.lowBattery !== null && !dismissed ? <div className="battery-note" role="status"><Icon name="battery" className="mic-ico" /> Your battery is at {c.lowBattery}%. Plug in now and use a fast charger. <button type="button" onClick={() => setDismissed(true)} aria-label="Dismiss" style={{ color: '#fff', marginLeft: 8 }}>✕</button></div> : null}
-      {peerBattery.map((b) => <div className="battery-note" key={b.name} role="status">{b.name}'s battery is at {b.level}%.</div>)}
-      <div className="tiles" data-n={Math.min(shown.length, 9)} data-share={focused ? '1' : undefined}>
-        {shown.map((p, i) => <Tile key={tileKey(p)} p={p} big={!!focused && i === 0} onFocus={() => setFocus(focused === p ? (sharer ? ':grid' : null) : tileKey(p))} />)}
+      {notes.map((x) => <div className="battery-note" key={x.id} role="status"><span>{x.text}</span><button type="button" aria-label="Dismiss" onClick={() => setGone((g) => [...g, x.id])}><Icon name="close" /></button></div>)}
+      <div ref={stage} className={`tiles${big ? ' focused' : ''}`} style={big ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        {big ? (
+          <>
+            <Tile key={keyOf(big)} p={big} onClick={ask(big)} onLarge={() => toggleLarge(big)} />
+            {rest.length ? <div className="strip">{rest.map((p) => <Tile key={keyOf(p)} p={p} small onClick={() => setLarge(keyOf(p))} onLarge={() => undefined} />)}</div> : null}
+          </>
+        ) : tiles.map((p) => <Tile key={keyOf(p)} p={p} onClick={ask(p)} onLarge={() => toggleLarge(p)} />)}
       </div>
-      {c.sharing ? <div className="sharing-bar" role="status"><Icon name="screen" />Sharing{c.shareQuality ? `: ${SHARE_QUALITIES.find((q) => q.id === c.shareQuality)?.label}` : ''}<button type="button" className="btn small" onClick={() => void stopScreenShare()}>Stop</button></div> : null}
-      {shareMenu ? <ShareSheet onClose={() => setShareMenu(false)} /> : null}
-      <div className="call-actions">
-        <CallButton icon={c.micOn ? 'mic' : 'micOff'} label={c.micOn ? 'Mute' : 'Unmute'} pressed={!c.micOn} onClick={() => void toggleMic()} />
-        <CallButton icon={c.camOn ? 'video' : 'videoOff'} label={c.camOn ? 'Camera off' : 'Camera on'} pressed={!c.camOn} onClick={() => void toggleCamera()} />
-        {c.canFlip && c.camOn ? <CallButton icon="flip" label="Switch camera" onClick={() => void flipCamera()} /> : null}
-        {canShareScreen() ? <CallButton icon="screen" label={c.sharing ? 'Stop sharing' : 'Share screen'} pressed={c.sharing} onClick={() => (c.sharing ? void stopScreenShare() : setShareMenu(true))} /> : null}
-        <CallButton icon="callEnd" label="Leave the call" className="end" onClick={() => void leaveCall()} />
+      {open ? <div className="call-away" onClick={(e) => { if (chosen && e.detail === 2) toggleLarge(chosen); setPanel(null); setMenu(null); }} /> : null}
+      {menu && chosen ? <PersonMenu person={chosen} x={menu.x} y={menu.y} large={!!big && keyOf(big) === keyOf(chosen)} onLarge={() => toggleLarge(chosen)} onClose={() => setMenu(null)} /> : null}
+      {panel === 'settings' ? <CallSettings focus={!!big} onFocus={focusOn} /> : null}
+      {panel === 'people' ? (
+        <div className="call-panel people" role="dialog" aria-label="In this call">
+          {people.map((p) => (
+            <button key={p.identity} type="button" className="cs-line" onClick={p.isLocal ? undefined : ask({ ...p, screen: undefined })}>
+              <span>{p.isLocal ? 'You' : p.name}</span>{!p.micOn || p.mutedByMe ? <Icon name="micOff" className="mic-ico" /> : null}{!p.camOn ? <Icon name="videoOff" className="soft-ico" /> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="call-dock">
+        <CallButton icon={c.camOn ? 'video' : 'videoOff'} label={c.camOn ? 'Camera off' : 'Camera on'} pressed={c.camOn} onClick={() => void toggleCamera()} />
+        <CallButton icon={c.micOn ? 'mic' : 'micOff'} label={c.micOn ? 'Mute' : 'Unmute'} pressed={c.micOn} onClick={() => void toggleMic()} />
+        {c.canFlip && c.camOn && matchMedia('(pointer: coarse)').matches ? <CallButton icon="flip" label="Switch camera" onClick={() => void flipCamera()} /> : null}
+        {canShareScreen() ? <CallButton icon="screen" label={c.sharing ? 'Stop sharing' : 'Share screen'} pressed={c.sharing} onClick={() => { setPanel(null); void (c.sharing ? stopScreenShare() : startScreenShare()); }} /> : null}
+        <CallButton icon="people" label="In this call" pressed={panel === 'people'} onClick={() => flip('people')} />
+        <CallButton icon="tune" label="Call settings" pressed={panel === 'settings'} onClick={() => flip('settings')} />
+        <i className="rule" />
+        <button type="button" className="call-leave" onClick={() => void leaveCall()}><Icon name="callEnd" /><span>Leave</span></button>
       </div>
     </div>
   );
 }
 
-/** Choosing how the screen is sent before it is shared. The last choice is remembered. */
-function ShareSheet({ onClose }: { onClose: () => void }) {
-  const [choice, setChoice] = useState<ShareChoice>(savedShareChoice);
+function PersonMenu({ person: p, x, y, large, onLarge, onClose }: { person: CallPerson; x: number; y: number; large: boolean; onLarge: () => void; onClose: () => void }) {
+  const pick = (what: () => void) => (): void => { what(); onClose(); };
+  const items: Array<[string, () => void]> = [[large ? 'Back to grid' : 'Show large', onLarge]];
+  if (!p.isLocal) items.push([p.mutedByMe ? 'Unmute for me' : 'Mute for me', () => toggleMuteForMe(p.identity)]);
   return (
-    <Sheet title="Share your screen" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn" onClick={() => { onClose(); void startScreenShare(choice); }}>Share</button></>}>
-      <div role="radiogroup" aria-label="Quality">
-        {SHARE_QUALITIES.map((q) => (
-          <button key={q.id} type="button" role="radio" aria-checked={choice.quality === q.id} className="setting" onClick={() => setChoice({ ...choice, quality: q.id, sound: q.id === 'gaming' ? true : choice.sound })}>
-            <Icon name={choice.quality === q.id ? 'check' : 'screen'} className="ico" />
-            <span className="main">{q.label}<small>{q.note}</small></span>
-          </button>
-        ))}
-      </div>
-      {isDesktop() ? <div className="setting"><Icon name="info" className="ico" /><span className="main">Your main screen is shared</span></div> : null}
-      <button type="button" role="switch" aria-checked={choice.sound} className="setting" onClick={() => setChoice({ ...choice, sound: !choice.sound })}>
-        <Icon name={choice.sound ? 'volume' : 'volumeOff'} className="ico" />
-        <span className="main">Share sound<small>{choice.sound ? 'On: the others hear what your computer plays' : 'Off'}</small></span>
-      </button>
-    </Sheet>
+    <div className="call-panel person" role="menu" aria-label={p.name} style={{ left: Math.max(8, Math.min(x, window.innerWidth - 188)), top: Math.max(8, Math.min(y, window.innerHeight - 100)) }}>
+      {items.map(([label, what]) => <button key={label} type="button" role="menuitem" className="cs-line" onClick={pick(what)}>{label}</button>)}
+    </div>
   );
 }
 
@@ -154,11 +202,11 @@ function Mini({ title, people, elapsed: time }: { title: string; people: CallPer
   return (
     <div className="call mini" role="region" aria-label={`Call with ${title}`}>
       <button type="button" className="mini-view" aria-label="Return to the call" onClick={() => setMinimized(false)}>
-        {show ? <TrackVideo track={track} /> : <Avatar user={main ? user[main.userId] : undefined} name={main?.name ?? title} size={56} />}
+        {show ? <TrackVideo track={track} /> : <Avatar user={main ? user[main.userId] : undefined} name={main?.name ?? title} size={56} presence="online" />}
         <span className="label">{title} · {time}</span>
       </button>
       <div className="mini-actions">
-        <CallButton icon={c.micOn ? 'mic' : 'micOff'} label={c.micOn ? 'Mute' : 'Unmute'} pressed={!c.micOn} onClick={() => void toggleMic()} className="small" />
+        <CallButton icon={c.micOn ? 'mic' : 'micOff'} label={c.micOn ? 'Mute' : 'Unmute'} pressed={c.micOn} onClick={() => void toggleMic()} className="small" />
         <CallButton icon="fullscreen" label="Return to the call" onClick={() => setMinimized(false)} className="small" />
         <CallButton icon="callEnd" label="Leave the call" className="end small" onClick={() => void leaveCall()} />
       </div>
@@ -171,37 +219,51 @@ function Lobby({ title }: { title: string }) {
   const c = useCall();
   const mirrorSelf = usePrefs((s) => s.mirrorSelf);
   const camId = usePrefs((s) => s.camId);
+  const changed = usePrefs((s) => s.background !== 'off');
   const ref = useRef<HTMLVideoElement>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
     let stream: MediaStream | null = null;
+    let filter: RoomFilter | null = null;
     let dead = false;
     const el = ref.current;
-    if (!c.camOn) { if (el) el.srcObject = null; return; }
-    void navigator.mediaDevices.getUserMedia({ video: camId ? { deviceId: { exact: camId } } : { facingMode: c.facing }, audio: false }).then((s) => {
-      if (dead) { s.getTracks().forEach((t) => t.stop()); return; }
-      stream = s;
-      if (el) el.srcObject = s;
-    }).catch((e: Error) => setErr(e.name === 'NotAllowedError' ? 'Allow the camera to be seen in the call.' : 'No camera could be started.'));
-    return () => { dead = true; stream?.getTracks().forEach((t) => t.stop()); if (el) el.srcObject = null; };
-  }, [c.camOn, c.facing, camId]);
+    if (el) el.srcObject = null;
+    setErr('');
+    if (!c.camOn) return;
+    const stop = (): void => { void filter?.destroy(); stream?.getTracks().forEach((t) => t.stop()); };
+    const noBackground = (): void => { if (el) el.srcObject = null; setErr('Your background could not be made.'); };
+    void (async () => {
+      stream = await navigator.mediaDevices.getUserMedia({ video: camId ? { deviceId: { exact: camId } } : { facingMode: c.facing }, audio: false });
+      if (dead) return stop();
+      let track: MediaStreamTrack = stream.getVideoTracks()[0]!;
+      if (changed) {
+        filter = new RoomFilter(noBackground);
+        await filter.init({ track }).catch(() => { filter = null; });
+        if (dead) return stop();
+        if (!filter?.processedTrack) return noBackground();
+        track = filter.processedTrack;
+      }
+      if (el) el.srcObject = new MediaStream([track]);
+    })().catch((e: Error) => { if (!dead) setErr(e.name === 'NotAllowedError' ? 'Allow the camera to be seen in the call.' : 'No camera could be started.'); });
+    return () => { dead = true; stop(); if (el) el.srcObject = null; };
+  }, [c.camOn, c.facing, camId, changed]);
   return (
     <div className="call" role="dialog" aria-modal="true" aria-label="Before you join">
-      <div className="call-top"><div className="grow"><b>{title}</b><small>Check how you look and sound before you join</small></div></div>
+      <div className="call-top"><button type="button" className="call-back" aria-label="Cancel" title="Cancel" onClick={cancelLobby}><Icon name="back" /></button><div className="grow"><b>{title}</b></div></div>
       <div className="lobby">
         <div className={`preview${mirrorSelf && c.facing === 'user' ? ' mirror' : ''}`}>
           {c.camOn ? <video ref={ref} autoPlay playsInline muted /> : <Icon name="videoOff" className="mic-ico" />}
         </div>
         {err ? <p className="error-text" role="alert">{err}</p> : null}
-        <div className="side" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="side">
           <LobbyDevices micOn={c.micOn} camOn={c.camOn} />
-          <div className="call-actions" style={{ padding: 0 }}>
-            <CallButton icon={c.micOn ? 'mic' : 'micOff'} label={c.micOn ? 'Mute' : 'Unmute'} pressed={!c.micOn} onClick={() => setLobby({ micOn: !c.micOn })} />
-            <CallButton icon={c.camOn ? 'video' : 'videoOff'} label={c.camOn ? 'Camera off' : 'Camera on'} pressed={!c.camOn} onClick={() => setLobby({ camOn: !c.camOn })} />
-            {c.camOn ? <CallButton icon="flip" label="Switch camera" onClick={() => setLobby({ facing: c.facing === 'user' ? 'environment' : 'user' })} /> : null}
+          <div className="call-dock">
+            <CallButton icon={c.camOn ? 'video' : 'videoOff'} label={c.camOn ? 'Camera off' : 'Camera on'} pressed={c.camOn} onClick={() => setLobby({ camOn: !c.camOn })} />
+            <CallButton icon={c.micOn ? 'mic' : 'micOff'} label={c.micOn ? 'Mute' : 'Unmute'} pressed={c.micOn} onClick={() => setLobby({ micOn: !c.micOn })} />
+            {c.camOn && matchMedia('(pointer: coarse)').matches ? <CallButton icon="flip" label="Switch camera" onClick={() => setLobby({ facing: c.facing === 'user' ? 'environment' : 'user' })} /> : null}
+            <i className="rule" />
+            <button type="button" className="call-leave go" onClick={() => void connectCall()}><Icon name="phone" /><span>{c.joining ? 'Join' : 'Call'}</span></button>
           </div>
-          <button className="btn block" onClick={() => void connectCall()}>{c.joining ? 'Join call' : 'Start call'}</button>
-          <button className="btn text block" style={{ color: '#fff' }} onClick={cancelLobby}>Cancel</button>
         </div>
       </div>
     </div>

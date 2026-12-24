@@ -4,9 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 async function signIn(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('ember.appearanceSetup', 'done'));
   await page.goto('/');
-  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
-  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByPlaceholder('Hearth username').fill(process.env.HEARTH_USER ?? 'me');
+  await page.getByPlaceholder('Password').fill(process.env.HEARTH_PASS ?? 'password123');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: /New chat/ })).toBeVisible();
 }
 
@@ -40,14 +40,18 @@ for (const n of [2, 3, 5, 7]) {
   });
 }
 
-test('fit button and minimized window', async ({ page }, info) => {
+test('fit or fill, and the small window', async ({ page }, info) => {
   await signIn(page);
   await fakeCall(page, 3);
   const first = page.locator('.tile').nth(1);
-  await expect(first).toHaveClass(/contain/);
-  await first.getByRole('button', { name: /Fill/ }).click();
   await expect(first).not.toHaveClass(/contain/);
-  await page.getByRole('button', { name: /Back to your chats/ }).click();
+  await page.getByRole('button', { name: 'Call settings' }).click();
+  await page.getByRole('radio', { name: 'Fit', exact: true }).click();
+  await expect(first).toHaveClass(/contain/);
+  await page.getByRole('radio', { name: 'Fill', exact: true }).click();
+  await expect(first).not.toHaveClass(/contain/);
+  await page.locator('.call-away').click({ position: { x: 5, y: 5 } });
+  await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
   await expect(page.locator('.call.mini')).toBeVisible();
   await expect(page.getByRole('button', { name: /New chat/ })).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-call-mini.png` });
@@ -66,11 +70,11 @@ for (const [width, height] of [[1366, 768], [1280, 720], [390, 844], [844, 390]]
       useCall.setState((s: any) => ({ people: s.people.map((p: any, i: number) => i === 1 ? { ...p, screen: p.camera } : p) }));
     });
     await expect(page.locator('.tile')).toHaveCount(4);
-    await expect(page.locator('.tiles')).toHaveAttribute('data-share', '1');
-    await page.getByRole('button', { name: 'Back to grid', exact: true }).click();
-    await expect(page.locator('.tiles')).not.toHaveAttribute('data-share', '1');
-    await page.locator('.tile').first().getByRole('button', { name: 'Focus', exact: true }).click();
-    await expect(page.locator('.tiles')).toHaveAttribute('data-share', '1');
+    await expect(page.locator('.tiles')).toHaveClass(/focused/);
+    await page.locator('.tile').first().dblclick();
+    await expect(page.locator('.tiles')).not.toHaveClass(/focused/);
+    await page.locator('.tile').first().dblclick();
+    await expect(page.locator('.tiles')).toHaveClass(/focused/);
     await page.screenshot({ path: `test-results/${info.project.name}-share-${width}x${height}.png` });
   });
 }
@@ -97,10 +101,10 @@ for (const [width, height] of [[390, 664], [844, 390]]) {
       for (const difference of sizes) expect(difference).toBeLessThan(2);
     };
     await picturesFill();
-    await page.locator('.tile').nth(1).getByRole('button', { name: 'Focus', exact: true }).click();
+    await page.locator('.tile').nth(1).dblclick();
     await picturesFill();
     await page.screenshot({ path: `test-results/${info.project.name}-decoded-focus-${width}.png` });
-    await page.getByRole('button', { name: /Back to your chats/ }).click();
+    await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
     const mini = page.locator('.call.mini');
     await expect(mini.locator('video')).toHaveJSProperty('paused', false);
     const card = await mini.boundingBox();

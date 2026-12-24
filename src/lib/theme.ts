@@ -2,15 +2,16 @@
 // ui/chat/Wallpaper.kt): a whole colour scheme grown from one accent, and Black as the dark scheme on pure black for OLED screens.
 
 import { BIG_DOODLES, FILL_DOODLES } from './doodleShapes';
+import { PALETTES, TINTED, type PaletteName } from './palette';
 import { loadPhoto } from './wallpaper';
 
 export type ThemeMode = 'system' | 'light' | 'dark' | 'black';
 /** What lies under the doodles: the chat's own colour (the theme's and the accent's), a stronger wash of the accent, or a photo. */
 export type WallpaperChoice = 'default' | 'accent' | 'photo';
 
-/** Hearth Live Messenger's own orange plus a handful of others. A custom colour can be typed in as well. */
+/** Hearth's own blue plus a handful of others. A custom colour can be typed in as well. */
 export const ACCENTS: Array<{ name: string; hex: string | null }> = [
-  { name: 'Hearth', hex: null },
+  { name: 'Hearth default', hex: null },
   { name: 'Blue', hex: '#2f6fed' },
   { name: 'Teal', hex: '#0f9d8a' },
   { name: 'Green', hex: '#2e9e4f' },
@@ -76,40 +77,32 @@ function hslToHex(h: number, s: number, l: number): string {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-/** The colour variables a whole scheme grown from one accent needs. Everything else stays as the stylesheet has it. */
-export function accentVars(accent: string, dark: boolean): Record<string, string> {
-  const [h, sat] = toHsl(accent);
-  if (!dark) {
-    return {
-      '--primary': accent, '--on-primary': onColor(accent),
-      '--primary-container': hsl(h, 0.85, 0.9), '--on-primary-container': hsl(h, 0.9, 0.14),
-      '--bg': hsl(h, 0.3, 0.975), '--on-bg': hsl(h, 0.2, 0.1),
-      '--surface-variant': hsl(h, 0.25, 0.9), '--on-surface-variant': hsl(h, 0.15, 0.3),
-      '--container': hsl(h, 0.28, 0.94), '--container-high': hsl(h, 0.27, 0.92), '--container-highest': hsl(h, 0.26, 0.89),
-      '--outline': hsl(h, 0.1, 0.48), '--outline-variant': hsl(h, 0.2, 0.82),
-      '--bubble-mine': hsl(h, 0.85, 0.89), '--on-bubble-mine': hsl(h, 0.6, 0.1), '--bubble-theirs': '#ffffff', '--on-bubble-theirs': hsl(h, 0.2, 0.1),
-      '--chat-bg': hsl(h, 0.3, 0.95),
-    };
-  }
-  const s = Math.max(sat, 0.35);
-  const primary = hslToHex(h, Math.min(s, 0.95), 0.68);
-  return {
-    '--primary': primary, '--on-primary': onColor(primary),
-    '--primary-container': hsl(h, 0.6, 0.26), '--on-primary-container': hsl(h, 0.9, 0.9),
-    '--bg': hsl(h, 0.16, 0.07), '--on-bg': hsl(h, 0.1, 0.9),
-    '--surface-variant': hsl(h, 0.12, 0.22), '--on-surface-variant': hsl(h, 0.12, 0.78),
-    '--container': hsl(h, 0.16, 0.11), '--container-high': hsl(h, 0.15, 0.14), '--container-highest': hsl(h, 0.14, 0.18),
-    '--outline': hsl(h, 0.08, 0.58), '--outline-variant': hsl(h, 0.1, 0.26),
-    '--bubble-mine': hsl(h, 0.55, 0.22), '--on-bubble-mine': hsl(h, 0.9, 0.93), '--bubble-theirs': hsl(h, 0.14, 0.15), '--on-bubble-theirs': hsl(h, 0.1, 0.9),
-    '--chat-bg': hsl(h, 0.16, 0.06), '--call-bg': hsl(h, 0.16, 0.04),
-  };
+/** Hearth's own blue sits at this hue; an accent turns every blue by its distance from here. */
+const HEARTH_HUE = 199;
+
+function retint(hex: string, hue: number, saturation: number): string {
+  const [h, s, l] = toHsl(hex);
+  if (s < 0.06) return hex;
+  return hslToHex((((h + hue - HEARTH_HUE) % 360) + 360) % 360, clamp(s * saturation), l);
 }
 
-/** The dark scheme on pure black, as on an OLED screen. */
-export const BLACK_VARS: Record<string, string> = {
-  '--bg': '#000000', '--container': '#0c0c0c', '--container-high': '#151515', '--container-highest': '#1e1e1e', '--surface-variant': '#242424',
-  '--chat-bg': '#000000', '--call-bg': '#000000', '--bubble-theirs': '#1a1a1a',
-};
+/** The palette for a theme and an accent (null is Hearth blue), worked out the way the Android app does it. */
+export function paletteFor(name: PaletteName, accent: string | null): Record<string, string> {
+  const base = PALETTES[name];
+  if (!accent) return base;
+  const [h, s] = toHsl(accent);
+  if (Math.abs(h - HEARTH_HUE) < 3 && s > 0.4) return base;
+  // Greens and yellows read far louder than blue at the same saturation, so they are calmed.
+  const calm = h >= 50 && h <= 170 ? 0.7 : 1;
+  const sat = Math.min(1, Math.max(0.2, s / 0.55)) * calm;
+  const out = { ...base };
+  for (const k of TINTED) out[k] = retint(base[k]!, h, sat);
+  return out;
+}
+
+/** "OutTop" is "--h-out-top" in the stylesheet. */
+const cssName = (k: string): string => `--h-${k.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}`;
+export const paletteVars = (p: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(p).map(([k, v]) => [cssName(k), v]));
 
 const enc = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
@@ -276,7 +269,7 @@ export function doodleTile(accent: string, dark: boolean): string {
 /** The flat colour of a wallpaper: the chat's own colour, or a wash of the accent that follows the theme (light, dark or black). */
 export function washColor(choice: WallpaperChoice, accent: string | null, dark: boolean, black: boolean): string {
   if (choice !== 'accent') return 'var(--chat-bg)';
-  const h = accent ? toHsl(accent)[0] : 21;
+  const h = accent ? toHsl(accent)[0] : HEARTH_HUE;
   if (!dark) return hsl(h, 0.55, 0.86);
   return black ? hsl(h, 0.35, 0.1) : hsl(h, 0.4, 0.17);
 }
@@ -323,12 +316,13 @@ export async function applyLook(look: Look): Promise<void> {
     }
   };
   const accent = parseHex(look.accent);
-  if (accent) set(accentVars(accent, dark));
-  if (dark && look.theme === 'black') set(BLACK_VARS);
-  const ink = accent ? (dark ? hslToHex(toHsl(accent)[0], Math.min(Math.max(toHsl(accent)[1], 0.35), 0.95), 0.68) : accent) : dark ? '#ff8a55' : '#e8590c';
+  const name: PaletteName = !dark ? 'light' : look.theme === 'black' ? 'black' : 'dark';
+  const palette = paletteFor(name, accent);
+  if (accent) set(paletteVars(palette));
+  const ink = palette.Accent!;
   const photo = look.wallpaper === 'photo' ? await loadPhoto() : null;
   const w = wallpaperCss(photo ? look.wallpaper : look.wallpaper === 'photo' ? 'default' : look.wallpaper, ink, dark, photo, look.wallpaperDim, look.doodles);
   set({ '--wall-image': w.image, '--wall-size': w.size, '--wall-color': washColor(look.wallpaper === 'photo' ? 'default' : look.wallpaper, accent, dark, look.theme === 'black') });
-  const bar = getComputedStyle(root).getPropertyValue('--bg').trim() || (dark ? '#16110e' : '#fffbf8');
-  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.setAttribute('content', look.theme === 'black' && dark ? '#000000' : bar);
+  // The top of every page is the sky band, so the browser's own bar takes its first colour.
+  for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.setAttribute('content', palette.Sky2!);
 }

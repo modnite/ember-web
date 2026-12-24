@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { textHidden } from './lib/quiet';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
@@ -46,7 +47,7 @@ self.addEventListener('push', (event) => {
       const isWebKit = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Firefox/.test(self.navigator.userAgent);
       if (focused && !isWebKit) return;
       await self.registration.showNotification(p.title || 'Hearth Live Messenger', {
-        body: p.body || '',
+        body: p.body && !p.urgent && (await textHidden()) ? 'New message' : p.body || '',
         tag: p.tag || p.roomId || undefined,
         icon: '/icons/icon-192.png',
         badge: '/icons/favicon-32.png',

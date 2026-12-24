@@ -6,9 +6,9 @@ const pass = process.env.HEARTH_PASS ?? 'password123';
 async function signIn(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('ember.appearanceSetup', 'done'));
   await page.goto('/');
-  await page.locator('#u').fill(user);
-  await page.locator('#p').fill(pass);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByPlaceholder('Hearth username').fill(user);
+  await page.getByPlaceholder('Password').fill(pass);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: /New chat/ })).toBeVisible();
 }
 

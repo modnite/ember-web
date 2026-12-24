@@ -1,51 +1,59 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
-import { fileSize, isSticker } from '../lib/format';
+import { fileSize, isSticker, roomTitle } from '../lib/format';
 import { useStore } from '../lib/store';
 import type { RoomMediaItem } from '../lib/types';
-import { Icon, Sheet } from './kit';
-import { AudioPlayer, Viewer, kind, useAttachment } from './media';
+import { Icon } from './kit';
+import { AudioPlayer, kind, useAttachment } from './media';
+import { MediaViewer, documentKind } from './MediaViewer';
 
-type Tab = 'media' | 'files';
+type Tab = 'media' | 'files' | 'voice';
+const TABS: Array<[Tab, string]> = [['media', 'Photos and videos'], ['files', 'Files'], ['voice', 'Voice']];
+const tabOf = (a: RoomMediaItem): Tab => { const k = kind(a); return k === 'image' || k === 'video' ? 'media' : k === 'audio' ? 'voice' : 'files'; };
 
 const month = (t: number): string => new Date(t).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-const day = (t: number): string => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const day = (t: number): string => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** The kind of file as three letters on a coloured square. */
+function Ext({ name }: { name: string }) {
+  const e = (name.match(/\.([a-z0-9]{1,4})$/i)?.[1] ?? 'file').toUpperCase();
+  const colour = e === 'PDF' ? '#d9534f' : ['ZIP', '7Z', 'RAR', 'GZ', 'TAR'].includes(e) ? '#dd9a10' : ['TXT', 'MD', 'LOG', 'CSV', 'JSON'].includes(e) ? '#5d6d7a' : ['DOC', 'DOCX', 'ODT'].includes(e) ? '#2f6fbd' : '#2e9e4f';
+  return <span className="ext" style={{ background: colour }}>{e}</span>;
+}
 
 /** One picture or video in the grid: a square, with a play mark on a video and a lock on a sealed one. */
-function Cell({ a, roomId, onOpen }: { a: RoomMediaItem; roomId: string; onOpen: (url: string, name: string, video: boolean) => void }) {
+function Cell({ a, roomId, onOpen }: { a: RoomMediaItem; roomId: string; onOpen: () => void }) {
   const { url, locked, failed } = useAttachment(a, roomId);
   const video = kind(a) === 'video';
+  const [length, setLength] = useState(0);
   return (
-    <button type="button" className="shared-cell" aria-label={`Open ${a.filename}`} disabled={!url} onClick={() => url && onOpen(url, a.filename, video)}>
+    <button type="button" className="shared-cell" aria-label={`Open ${a.filename}`} disabled={!url} onClick={onOpen}>
       {locked || failed ? <Icon name={locked ? 'lock' : 'file'} className="shared-ico" /> : null}
       {url && !video ? <img src={url} alt="" loading="lazy" decoding="async" draggable={false} /> : null}
-      {url && video ? <video src={`${url}#t=0.1`} preload="metadata" muted playsInline /> : null}
-      {video && url ? <span className="shared-play"><Icon name="play" /></span> : null}
+      {url && video ? <video src={`${url}#t=0.1`} preload="metadata" muted playsInline onLoadedMetadata={(e) => setLength(e.currentTarget.duration)} /> : null}
+      {video && url ? <span className="shared-play"><Icon name="play" />{Number.isFinite(length) && length ? mmss(length) : ''}</span> : null}
     </button>
   );
 }
 
 /** One file or voice message in the list. */
-function FileRow({ a, roomId, who }: { a: RoomMediaItem; roomId: string; who: string }) {
+function FileRow({ a, roomId, who, onOpen }: { a: RoomMediaItem; roomId: string; who: string; onOpen: () => void }) {
   const { url, locked } = useAttachment(a, roomId);
   if (kind(a) === 'audio') {
-    return (
-      <div className="shared-file">
-        <div className="shared-audio">{url ? <AudioPlayer src={url} /> : <Icon name={locked ? 'lock' : 'mic'} />}</div>
-        <small>Voice message{who ? ` from ${who}` : ''} · {day(a.createdAt)}</small>
-      </div>
-    );
+    return <div className="shared-file voice">{url ? <AudioPlayer src={url} /> : <Icon name={locked ? 'lock' : 'mic'} className="shared-ico" />}<small>{who ? `${who} · ` : ''}{day(a.createdAt)}</small></div>;
   }
+  const about = <><Ext name={a.filename} /><span className="grow"><b>{a.filename || 'File'}</b><small>{fileSize(a.size)}{who ? ` · ${who}` : ''} · {day(a.createdAt)}</small></span></>;
   return (
-    <a className="shared-file link" href={url ?? undefined} download={a.filename} aria-disabled={!url} style={{ textDecoration: 'none', color: 'inherit' }}>
-      <Icon name={locked ? 'lock' : 'file'} className="shared-ico" />
-      <span className="grow"><b>{locked ? 'Sealed file' : a.filename || 'File'}</b><small>{fileSize(a.size)}{who ? ` · ${who}` : ''} · {day(a.createdAt)}</small></span>
-    </a>
+    <div className="shared-file">
+      {documentKind(a) && url ? <button type="button" className="about" onClick={onOpen}>{about}</button> : <a className="about" href={url ?? undefined} download={a.filename}>{about}</a>}
+      {locked ? <Icon name="lock" className="shared-ico" /> : <a className="icon-btn" href={url ?? undefined} download={a.filename} aria-label={`Save ${a.filename}`} title="Save"><Icon name="download" /></a>}
+    </div>
   );
 }
 
-/** Everything shared in a chat, newest first: pictures and videos in a grid by month, and files and voice messages in a list. */
-export function SharedMedia({ roomId, onClose }: { roomId: string; onClose: () => void }) {
+/** Everything shared in a chat, newest first and by month, in place of the chat until it is closed. */
+export function SharedMedia({ roomId, onClose, onShow }: { roomId: string; onClose: () => void; onShow: (messageId: string) => void }) {
   const users = useStore((s) => s.users);
   const me = useStore((s) => s.me);
   const room = useStore((s) => s.rooms.find((r) => r.id === roomId));
@@ -54,7 +62,7 @@ export function SharedMedia({ roomId, onClose }: { roomId: string; onClose: () =
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState<Tab>('media');
-  const [view, setView] = useState<{ url: string; name: string; video: boolean } | null>(null);
+  const [view, setView] = useState<string | null>(null);
 
   const load = async (): Promise<void> => {
     if (busy || !more) return;
@@ -73,9 +81,7 @@ export function SharedMedia({ roomId, onClose }: { roomId: string; onClose: () =
   };
   useEffect(() => { void load(); /* the first page */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pictures = useMemo(() => items.filter((a) => !isSticker(a) && ['image', 'video'].includes(kind(a))), [items]);
-  const files = useMemo(() => items.filter((a) => !isSticker(a) && !['image', 'video'].includes(kind(a))), [items]);
-  const shown = tab === 'media' ? pictures : files;
+  const shown = useMemo(() => items.filter((a) => !isSticker(a) && tabOf(a) === tab), [items, tab]);
   // A tab that is short because the other kind filled the page keeps asking for the next page, up to a few.
   useEffect(() => {
     if (!busy && more && shown.length < 18 && items.length < 300) void load();
@@ -93,29 +99,30 @@ export function SharedMedia({ roomId, onClose }: { roomId: string; onClose: () =
   }, [shown]);
   const nameOf = (id: string): string => (id === me?.id ? 'You' : room?.members.find((u) => u.id === id)?.displayName ?? users[id]?.displayName ?? '');
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const inViewer = shown.filter((a) => tab === 'media' || documentKind(a));
+
   return (
-    <>
-      <Sheet title="Shared in this chat" onClose={onClose} actions={<button className="btn" onClick={onClose}>Done</button>}>
-        <span className="seg" role="group" aria-label="Kind" style={{ display: 'flex', marginBottom: 8 }}>
-          <button type="button" aria-pressed={tab === 'media'} onClick={() => setTab('media')} style={{ flex: 1 }}>Pictures and videos</button>
-          <button type="button" aria-pressed={tab === 'files'} onClick={() => setTab('files')} style={{ flex: 1 }}>Files and voice</button>
-        </span>
+    <div className="shared-page" role="dialog" aria-label={`Shared with ${room ? roomTitle(room, me!.id) : ''}`}>
+      <div className="shared-head"><button type="button" className="chat-back" aria-label="Back to the chat" onClick={onClose}>‹</button><b>Shared with {room ? roomTitle(room, me!.id) : ''}</b></div>
+      <div className="shared-tabs pill-tabs" role="tablist" aria-label="Kind">{TABS.map(([t, label]) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{label}</button>)}</div>
+      <div className="shared-body">
         {groups.map((g) => (
           <section key={g.label}>
-            <div className="section-title" style={{ padding: '10px 0 4px' }}>{g.label}</div>
-            {tab === 'media' ? (
-              <div className="shared-grid">{g.list.map((a) => <Cell key={a.id} a={a} roomId={roomId} onOpen={(url, name, video) => setView({ url, name, video })} />)}</div>
-            ) : (
-              g.list.map((a) => <FileRow key={a.id} a={a} roomId={roomId} who={nameOf(a.userId)} />)
-            )}
+            <h3>{g.label}</h3>
+            {tab === 'media' ? <div className="shared-grid">{g.list.map((a) => <Cell key={a.id} a={a} roomId={roomId} onOpen={() => setView(a.id)} />)}</div> : g.list.map((a) => <FileRow key={a.id} a={a} roomId={roomId} who={nameOf(a.userId)} onOpen={() => setView(a.id)} />)}
           </section>
         ))}
-        {!busy && shown.length === 0 && !failed ? <p className="empty">{tab === 'media' ? 'No pictures or videos shared yet.' : 'No files or voice messages shared yet.'}</p> : null}
+        {!busy && shown.length === 0 && !failed ? <p className="empty">Nothing here yet.</p> : null}
         {failed ? <p className="error-text" role="alert">Could not load what was shared.</p> : null}
         {busy ? <p className="empty">Loading…</p> : null}
-        {!busy && more ? <button type="button" className="btn tonal block" style={{ margin: '12px 0' }} onClick={() => void load()}>Show older</button> : null}
-      </Sheet>
-      {view ? <Viewer url={view.url} name={view.name} video={view.video} onClose={() => setView(null)} /> : null}
-    </>
+        {!busy && more ? <button type="button" className="btn text block" style={{ margin: '12px 0' }} onClick={() => void load()}>Show older</button> : null}
+      </div>
+      {view ? <MediaViewer roomId={roomId} items={inViewer} start={view} onClose={() => setView(null)} onShow={onShow} /> : null}
+    </div>
   );
 }

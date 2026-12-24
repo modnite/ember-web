@@ -1,3 +1,5 @@
+import type { GifPage, GifStatus } from './online';
+import type { MyStickers, StickerPack } from './stickers';
 import { deviceId } from './device';
 import type {
   AuthConfig, CallToken, Contacts, E2eeDevice, E2eeWrap, FriendCode, LinkPreview, LookupResult, Message, Room, RoomMediaItem, SearchResult, ServerInfo,
@@ -100,6 +102,7 @@ export const api = {
     req<{ room: Room; added: string[]; skipped: { id: string; reason: string }[] }>(`/api/rooms/${id}/members`, json({ userIds })),
   removeMember: (id: string, userId: string) => req<{ room: Room }>(`/api/rooms/${id}/members/${userId}`, del()),
   leaveRoom: (id: string) => req<{ ok: true }>(`/api/rooms/${id}/leave`, json({})),
+  deleteChat: (id: string) => req<{ ok: true }>(`/api/rooms/${id}/delete`, json({})),
   archiveRoom: (id: string, archived: boolean) => req<{ room: Room }>(`/api/rooms/${id}/archive`, json({ archived })),
   /** Mute push and sound for this chat until `until`, or unmute with null. */
   setMuted: (id: string, until: number | null) => req<{ room: Room }>(`/api/rooms/${id}/mute`, json({ until })),
@@ -122,6 +125,31 @@ export const api = {
   editMessage: (id: string, body: string) => req<{ message: Message }>(`/api/messages/${id}`, patch({ body })),
   deleteMessage: (id: string) => req<{ ok: true }>(`/api/messages/${id}`, del()),
   react: (id: string, emoji: string) => req<{ message: Message }>(`/api/messages/${id}/reactions`, json({ emoji })),
+  // ---- stickers and GIFs
+  myStickers: () => req<MyStickers>('/api/stickers/me'),
+  stickerPacks: () => req<{ packs: StickerPack[] }>('/api/stickers/packs'),
+  stickerPack: (id: string) => req<{ pack: StickerPack }>(`/api/stickers/packs/${id}`),
+  addPack: (id: string) => req<unknown>(`/api/stickers/me/packs/${id}`, { method: 'PUT' }),
+  removePack: (id: string) => req<unknown>(`/api/stickers/me/packs/${id}`, del()),
+  orderPacks: (packs: string[]) => req<unknown>('/api/stickers/me/order', { method: 'PUT', body: JSON.stringify({ packs }) }),
+  addStickerFav: (id: string) => req<unknown>(`/api/stickers/me/favourites/${id}`, { method: 'PUT' }),
+  removeStickerFav: (id: string) => req<unknown>(`/api/stickers/me/favourites/${id}`, del()),
+  usedSticker: (id: string) => req<unknown>(`/api/stickers/me/recents/${id}`, json({})),
+  addMySticker: (blob: Blob, name: string) => {
+    const body = new FormData();
+    body.append('file', blob, name);
+    return req<unknown>('/api/stickers/me/mine', { method: 'POST', body });
+  },
+  removeMySticker: (id: string) => req<unknown>(`/api/stickers/me/mine/${id}`, del()),
+  addSignalPack: (id: string, key: string, title: string) => req<unknown>(`/api/stickers/me/signal/${id}`, { method: 'PUT', body: JSON.stringify({ key, title }) }),
+  removeSignalPack: (id: string) => req<unknown>(`/api/stickers/me/signal/${id}`, del()),
+  sendSticker: (roomId: string, stickerId: string, replyTo?: string) => req<unknown>(`/api/rooms/${roomId}/stickers`, json({ stickerId, replyTo })),
+  gifStatus: () => req<GifStatus>('/api/gifs/status'),
+  gifSearch: (words: string, page: number) => req<GifPage>(`/api/gifs/search?q=${q(words)}&page=${page}`),
+  gifTrending: (page: number) => req<GifPage>(`/api/gifs/trending?page=${page}`),
+  pinHistory: (roomId: string) => req<{ items: { message: Message; closedAt: number }[]; closed: string[] }>(`/api/rooms/${roomId}/pin-history`),
+  closePin: (roomId: string, messageId: string) => req<{ closed: string[] }>(`/api/rooms/${roomId}/pin-history`, json({ messageId })),
+  forgetPin: (roomId: string, messageId?: string) => req<unknown>(`/api/rooms/${roomId}/pin-history${messageId ? `/${messageId}` : ''}`, { method: 'DELETE' }),
   pin: (id: string) => req<{ ok: true }>(`/api/messages/${id}/pin`, json({})),
   forward: (id: string, roomId: string) => req<{ message: Message }>(`/api/messages/${id}/forward`, json({ roomId })),
   search: (query: string) => req<{ results: SearchResult[] }>(`/api/search?q=${q(query)}`),
@@ -141,6 +169,14 @@ export const api = {
   callToken: (roomId: string) => req<CallToken>(`/api/rooms/${roomId}/call/token`, json({ device: deviceId() })),
 
   // ---- end-to-end encryption
+  // ---- the account's backup
+  backups: () => req<{ files: Array<{ name: string; size: number; modifiedAt: number }> }>('/api/backup/files'),
+  backup: async (name: string): Promise<string> => { const r = await fetch(`/api/backup/files/${q(name)}`, { credentials: 'include' }); if (!r.ok) throw new ApiError(r.status, 'The backup could not be read.'); return r.text(); },
+  putBackup: (name: string, body: string) => req<unknown>(`/api/backup/files/${q(name)}`, { method: 'PUT', body: new Blob([body], { type: 'application/octet-stream' }), headers: { 'content-type': 'application/octet-stream' } }),
+  deleteBackup: (name: string) => req<unknown>(`/api/backup/files/${q(name)}`, del()),
+  backupKey: () => req<{ key: string }>('/api/backup/key'),
+  createInvite: () => req<{ code: string }>('/api/invites', json({})),
+  forgetAllPins: () => req<unknown>('/api/pin-history', del()),
   e2eeRegisterDevice: (device: string, publicKey: string) => req<{ wraps: E2eeWrap[]; hasGroupKey: boolean }>('/api/e2ee/device', json({ deviceId: device, publicKey })),
   e2eeWraps: (device: string) => req<{ wraps: E2eeWrap[] }>(`/api/e2ee/wraps?deviceId=${q(device)}`),
   e2eeDevices: () => req<{ devices: E2eeDevice[] }>('/api/e2ee/devices'),

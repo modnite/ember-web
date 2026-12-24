@@ -63,3 +63,9 @@ export const messagePreview = (m: Message | null | undefined, text: string): str
   if (a.mime.startsWith('audio/')) return 'Voice message';
   return a.filename || 'File';
 };
+
+export type Presence = 'online' | 'busy' | 'away' | 'offline';
+export const presenceOf = (u?: { status: string } | null): Presence => (u?.status === 'online' || u?.status === 'busy' || u?.status === 'away' ? u.status : 'offline');
+/** A chat's frame: the other person's presence, or online when anybody else in the group is around. */
+export const roomPresence = (room: Room, meId: string): Presence => (room.kind === 'group' ? (room.members.some((m) => m.id !== meId && isOnline(m)) ? 'online' : 'offline') : presenceOf(roomPeer(room, meId)));
+export const STATUS_WORDS: Record<string, string> = { online: 'Available', busy: 'Busy', away: 'Away', invisible: 'Appear offline', offline: 'Offline' };

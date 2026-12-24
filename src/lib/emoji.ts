@@ -1,4 +1,4 @@
-// Emoji look the same on every device: the Apple pictures Hearth uses, shown in place of the characters.
+// Emoji look the same on every device: the Noto pictures Hearth uses, shown in place of the characters.
 // The file name is the emoji's code points in hex joined by "-" ("1f600", "2764-fe0f"), so no table is needed to find a picture.
 
 /** Flags, keycaps, and pictographs with a variation selector, joiner or skin tone. */
@@ -42,7 +42,7 @@ const hex = (s: string): string => Array.from(s, (c) => c.codePointAt(0)!.toStri
 export function emojiUrls(emoji: string): string[] {
   const bare = emoji.replace(/️/g, '');
   const names = [hex(emoji), hex(bare), hex(bare) + '-fe0f'];
-  return [...new Set(names)].map((n) => `/emoji/apple/64/${n}.png`);
+  return [...new Set(names)].map((n) => `/emoji/google/64/${n}.png`);
 }
 
 /** True when the text is only one to three emoji (and spaces): such a message is drawn large, like in the messengers. */

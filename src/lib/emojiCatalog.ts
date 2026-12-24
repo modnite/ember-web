@@ -1,9 +1,9 @@
 // The emoji picker's catalog: the ~1000 most common emoji from
-// emoji-datasource-apple. Within each category entries are ordered by
+// emoji-datasource-google. Within each category entries are ordered by
 // sort_order (most common first) and trimmed to a quota so the common
 // categories get the most room; the quotas are then scaled down so the whole
 // catalog fits in MAX_TOTAL items.
-import data from 'emoji-datasource-apple/emoji.json';
+import data from 'emoji-datasource-google/emoji.json';
 
 interface RawEmoji {
   unified: string;
@@ -13,7 +13,7 @@ interface RawEmoji {
   short_names?: string[];
   category: string;
   sort_order: number;
-  has_img_apple?: boolean;
+  has_img_google?: boolean;
   obsoleted_by?: string;
 }
 
@@ -65,11 +65,11 @@ function toItem(e: RawEmoji): EmojiItem {
   };
 }
 
-// Collect the eligible emoji per category: Apple image available, not
+// Collect the eligible emoji per category: Noto image available, not
 // obsoleted, and no skin-tone codepoint (tone variants are not included).
 const byCategory = new Map<string, RawEmoji[]>();
 for (const e of data as RawEmoji[]) {
-  if (e.has_img_apple === false || e.obsoleted_by) continue;
+  if (e.has_img_google === false || e.obsoleted_by) continue;
   if (e.unified.toLowerCase().split('-').some((hex) => TONE.test(hex))) continue;
   if (!e.native && !toNative(e.unified)) continue;
   const list = byCategory.get(e.category);
