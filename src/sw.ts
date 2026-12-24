@@ -35,7 +35,7 @@ self.addEventListener('push', (event) => {
   try {
     p = (event.data?.json() ?? {}) as PushPayload;
   } catch {
-    p = { title: 'Ember', body: event.data?.text() ?? '' };
+    p = { title: 'Hearth Live Messenger', body: event.data?.text() ?? '' };
   }
   event.waitUntil(
     (async () => {
@@ -45,7 +45,7 @@ self.addEventListener('push', (event) => {
       const focused = windows.some((w) => w.visibilityState === 'visible' && w.focused);
       const isWebKit = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Firefox/.test(self.navigator.userAgent);
       if (focused && !isWebKit) return;
-      await self.registration.showNotification(p.title || 'Ember', {
+      await self.registration.showNotification(p.title || 'Hearth Live Messenger', {
         body: p.body || '',
         tag: p.tag || p.roomId || undefined,
         icon: '/icons/icon-192.png',

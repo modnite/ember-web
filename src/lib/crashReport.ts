@@ -21,7 +21,7 @@ export function reportError(error: unknown, extra: Record<string, unknown> = {})
   if (seen.has(key)) return;
   seen.add(key);
   void api.crashReport({
-    source: 'ember-web', kind: 'error', appVersion: __APP_VERSION__, platform: platform(), message, stack: err.stack ?? '', at: Date.now(),
+    source: 'web', kind: 'error', appVersion: __APP_VERSION__, platform: platform(), message, stack: err.stack ?? '', at: Date.now(),
     context: { page: location.hash.slice(0, 40), installed: matchMedia('(display-mode: standalone)').matches, ...extra },
   }).catch(() => undefined);
 }

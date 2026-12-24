@@ -1,5 +1,5 @@
 /**
- * The Ember desktop app is this web app inside a small native shell. The shell adds what a page cannot do on its own: system notices, a
+ * The Hearth Live Messenger desktop app is this web app inside a small native shell. The shell adds what a page cannot do on its own: system notices, a
  * flashing taskbar button and the unread count on its tray icon. In a browser none of this exists and every call here does nothing.
  */
 import { usePrefs } from './prefs';

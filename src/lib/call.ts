@@ -1,3 +1,4 @@
+import { STORED } from './storedNames';
 import {
   ExternalE2EEKeyProvider, ParticipantEvent, RemoteParticipant, Room, RoomEvent, Track,
   type LocalVideoTrack, type Participant, type RoomOptions, type VideoTrack,
@@ -64,7 +65,9 @@ let generation = 0;
 let wake: WakeLockSentinel | null = null;
 let battery: { stop: () => void } | null = null;
 
-export const BATTERY_TOPIC = 'ember.battery';
+export const BATTERY_TOPIC = 'hearth.battery';
+/** What apps from before 24 December 2026 call it. */
+const OLD_BATTERY_TOPIC = `${STORED}.battery`;
 export const BATTERY_STEPS = [20, 15, 10, 5];
 
 /** Whether the battery crossed a step that has not been announced yet (the same rule as the Android app). */
@@ -91,7 +94,7 @@ export function startCall(roomId: string, video: boolean, joining = false): Prom
   return Promise.resolve();
 }
 
-const CAMERA_KEY = 'ember.call.camera';
+const CAMERA_KEY = `${STORED}.call.camera`;
 function rememberedCamera(): boolean {
   try {
     return localStorage.getItem(CAMERA_KEY) === '1';
@@ -252,7 +255,7 @@ export async function connectCall(): Promise<void> {
     r.localParticipant.on(ParticipantEvent.IsSpeakingChanged, refresh);
     r.on(RoomEvent.ParticipantDisconnected, (p) => set((st) => { const { [p.identity]: _gone, ...rest } = st.peerBattery; void _gone; return { peerBattery: rest }; }));
     r.on(RoomEvent.DataReceived, (data, p, _kind, topic) => {
-      if (topic !== BATTERY_TOPIC || !p) return;
+      if ((topic !== BATTERY_TOPIC && topic !== OLD_BATTERY_TOPIC) || !p) return;
       try {
         const m = JSON.parse(new TextDecoder().decode(data)) as { level: number; charging?: boolean };
         set((st) => {
@@ -371,7 +374,7 @@ const SHARE_SPEC = {
   sharp: { fps: 15, bitrate: 3_500_000, hint: 'text', degradation: 'maintain-resolution' },
 } as const;
 
-const SHARE_KEY = 'ember.share';
+const SHARE_KEY = `${STORED}.share`;
 export function savedShareChoice(): ShareChoice {
   try {
     const v = JSON.parse(localStorage.getItem(SHARE_KEY) ?? 'null') as Partial<ShareChoice> | null;
@@ -406,7 +409,7 @@ export async function shareStats(): Promise<Array<{ fps: number; width: number; 
   const stats = (await track?.getSenderStats()) ?? [];
   return stats.map((s) => ({ fps: s.framesPerSecond ?? 0, width: s.frameWidth ?? 0, height: s.frameHeight ?? 0, kbps: Math.round((s.targetBitrate ?? 0) / 1000), codec: '', limited: s.qualityLimitationReason ?? '' }));
 }
-(window as unknown as { __emberShareStats?: typeof shareStats }).__emberShareStats = shareStats;
+(window as unknown as { __hearthShareStats?: typeof shareStats }).__hearthShareStats = shareStats;
 
 export async function stopScreenShare(): Promise<void> {
   if (!room) return;

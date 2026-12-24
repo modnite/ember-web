@@ -139,7 +139,7 @@ export function AppearanceRows() {
   return (
     <>
       <Row icon="palette" title="Theme" sub={themeLabel} onClick={() => setDialog('theme')} />
-      <Row icon="palette" title="Accent colour" sub={accent ? accentName(accent) : 'Ember'} onClick={() => setDialog('accent')} />
+      <Row icon="palette" title="Accent colour" sub={accent ? accentName(accent) : 'Hearth'} onClick={() => setDialog('accent')} />
       <Row icon="photo" title="Chat wallpaper" sub={wallLabel} onClick={() => setDialog('wallpaper')} />
       {dialog === 'theme' ? <ThemeSheet onClose={() => setDialog(null)} /> : null}
       {dialog === 'accent' ? <AccentSheet onClose={() => setDialog(null)} /> : null}

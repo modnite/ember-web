@@ -20,9 +20,9 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       manifest: {
-        name: 'Ember',
-        short_name: 'Ember',
-        description: 'Ember in the browser: a messenger for a Hearth server.',
+        name: 'Hearth Live Messenger',
+        short_name: 'Hearth',
+        description: 'Hearth Live Messenger in the browser: a messenger for a Hearth server.',
         id: '/',
         start_url: '/',
         scope: '/',

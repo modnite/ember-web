@@ -64,8 +64,8 @@ export function Settings() {
           }
           <Toggle icon="music" title="Sounds in chats and calls" sub="Messages arriving, sending, ringing" checked={prefs.sounds} onChange={(v) => set('sounds', v)} />
           <SoundRows />
-          {ios && !installed ? <Action icon="info" title="Add Ember to your Home Screen" sub="Needed for notifications on iPhone and iPad" onClick={() => setDialog('ios')} /> : null}
-          {canInstall() ? <Action icon="download" title="Install Ember" sub="Open it like an app, with its own window" onClick={() => void promptInstall()} /> : null}
+          {ios && !installed ? <Action icon="info" title="Add Hearth Live Messenger to your Home Screen" sub="Needed for notifications on iPhone and iPad" onClick={() => setDialog('ios')} /> : null}
+          {canInstall() ? <Action icon="download" title="Install Hearth Live Messenger" sub="Open it like an app, with its own window" onClick={() => void promptInstall()} /> : null}
         </Group>
 
         <Group title="Appearance">
@@ -128,7 +128,7 @@ export function Settings() {
         <Group title="About">
           {desktop ? <Action icon="info" title="Server" sub={`${location.host}. Tap to use another server.`} onClick={desktopChangeServer} /> : null}
           <Toggle icon="info" title="Send crash reports" sub="To your Hearth server, so a fix can be made" checked={prefs.crashReports} onChange={(v) => set('crashReports', v)} />
-          <Action icon="info" title="About Ember" sub={`Version ${__APP_VERSION__}${info?.version ? `, server ${info.version}` : ''}, updates, source code`} onClick={() => setDialog('about')} />
+          <Action icon="info" title="About Hearth Live Messenger" sub={`Version ${__APP_VERSION__}${info?.version ? `, server ${info.version}` : ''}, updates, source code`} onClick={() => setDialog('about')} />
           <Action icon="logout" title="Sign out" danger onClick={() => void signOut()} />
         </Group>
         </div>
@@ -146,7 +146,7 @@ export function Settings() {
             <li>Open this page in Safari.</li>
             <li>Tap the Share button (the square with an arrow).</li>
             <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-            <li>Open Ember from the Home Screen and turn on notifications here.</li>
+            <li>Open Hearth Live Messenger from the Home Screen and turn on notifications here.</li>
           </ol>
         </Sheet>
       ) : null}

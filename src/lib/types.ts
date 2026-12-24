@@ -1,4 +1,4 @@
-/** What the Hearth server sends, as Ember (Android) models it. */
+/** What the Hearth server sends, as Hearth Live Messenger (Android) models it. */
 
 export interface User {
   id: string;

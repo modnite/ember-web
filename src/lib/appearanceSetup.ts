@@ -1,3 +1,4 @@
+import { STORED } from './storedNames';
 import { create } from 'zustand';
 
 export function firstLookNeeded(marker: string | null, existingPrefs: boolean): boolean {
@@ -5,12 +6,12 @@ export function firstLookNeeded(marker: string | null, existingPrefs: boolean): 
 }
 function load(): boolean {
   try {
-    const pending = firstLookNeeded(localStorage.getItem('ember.appearanceSetup'), localStorage.getItem('ember.prefs') !== null);
-    localStorage.setItem('ember.appearanceSetup', pending ? 'pending' : 'done');
+    const pending = firstLookNeeded(localStorage.getItem(`${STORED}.appearanceSetup`), localStorage.getItem(`${STORED}.prefs`) !== null);
+    localStorage.setItem(`${STORED}.appearanceSetup`, pending ? 'pending' : 'done');
     return pending;
   } catch { return true; }
 }
 export const useAppearanceSetup = create<{ pending: boolean; finish: () => void }>((set) => ({
   pending: load(),
-  finish: () => { try { localStorage.setItem('ember.appearanceSetup', 'done'); } catch { /* session-only */ } set({ pending: false }); },
+  finish: () => { try { localStorage.setItem(`${STORED}.appearanceSetup`, 'done'); } catch { /* session-only */ } set({ pending: false }); },
 }));

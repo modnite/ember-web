@@ -1,3 +1,4 @@
+import { STORED } from './storedNames';
 // Stickers and GIFs kept in this browser for sending again, newest first (IndexedDB: storage that holds pictures).
 // A sticker is a 512 pixel picture named sticker-….webp (or .png where the browser cannot make WebP): that name is how every client knows
 // to draw it without a bubble. A GIF keeps its own bytes and is named gif-….gif.
@@ -22,7 +23,7 @@ export interface Fav {
 
 const toFav = (r: Stored): Fav => ({ id: r.id, blob: new Blob([r.data], { type: r.type }), name: r.name, added: r.added });
 
-const DB = 'ember-media';
+const DB = `${STORED}-media`;
 const open = (): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);

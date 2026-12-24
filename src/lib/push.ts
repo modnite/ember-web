@@ -57,7 +57,7 @@ async function pushRegistration(): Promise<ServiceWorkerRegistration> {
   try {
     return await Promise.race([
       navigator.serviceWorker.ready,
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Notifications are still starting. Reload Ember and try again.')), 5000); }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Notifications are still starting. Reload Hearth Live Messenger and try again.')), 5000); }),
     ]);
   } finally { clearTimeout(timer); }
 }

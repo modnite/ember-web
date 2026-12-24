@@ -1,4 +1,4 @@
-// How Ember looks: light, dark or black, an accent colour, and the chat wallpaper. The rules follow the Android app (ui/theme/Theme.kt and
+// How Hearth Live Messenger looks: light, dark or black, an accent colour, and the chat wallpaper. The rules follow the Android app (ui/theme/Theme.kt and
 // ui/chat/Wallpaper.kt): a whole colour scheme grown from one accent, and Black as the dark scheme on pure black for OLED screens.
 
 import { BIG_DOODLES, FILL_DOODLES } from './doodleShapes';
@@ -8,9 +8,9 @@ export type ThemeMode = 'system' | 'light' | 'dark' | 'black';
 /** What lies under the doodles: the chat's own colour (the theme's and the accent's), a stronger wash of the accent, or a photo. */
 export type WallpaperChoice = 'default' | 'accent' | 'photo';
 
-/** Ember's own orange plus a handful of others. A custom colour can be typed in as well. */
+/** Hearth Live Messenger's own orange plus a handful of others. A custom colour can be typed in as well. */
 export const ACCENTS: Array<{ name: string; hex: string | null }> = [
-  { name: 'Ember', hex: null },
+  { name: 'Hearth', hex: null },
   { name: 'Blue', hex: '#2f6fed' },
   { name: 'Teal', hex: '#0f9d8a' },
   { name: 'Green', hex: '#2e9e4f' },
@@ -298,7 +298,7 @@ export function wallpaperCss(choice: WallpaperChoice, accent: string, dark: bool
 
 export interface Look {
   theme: ThemeMode;
-  /** "#rrggbb", or '' for Ember's own orange. */
+  /** "#rrggbb", or '' for Hearth Live Messenger's own orange. */
   accent: string;
   wallpaper: WallpaperChoice;
   /** The doodles over a flat colour (not over a photo). */

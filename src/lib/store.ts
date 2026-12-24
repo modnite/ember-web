@@ -158,7 +158,7 @@ export const useStore = create<State>((set, get) => {
     } catch {
       /* no badge on this browser */
     }
-    document.title = n > 0 ? `(${n}) Ember` : 'Ember';
+    document.title = n > 0 ? `(${n}) Hearth Live Messenger` : 'Hearth Live Messenger';
     desktopUnread(n);
   }
 
@@ -195,7 +195,7 @@ export const useStore = create<State>((set, get) => {
               // The desktop app: a system notice and a flashing taskbar button (the app itself stays quiet when its window is the one in use).
               const dec = get().text(m);
               const body = dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : eggText(get().me?.id, dec.text);
-              desktopNotify(m.user?.displayName ?? 'Ember', messagePreview(m, body));
+              desktopNotify(m.user?.displayName ?? 'Hearth Live Messenger', messagePreview(m, body));
               desktopAttention(false);
             }
           }
@@ -286,7 +286,7 @@ export const useStore = create<State>((set, get) => {
         }));
         if (!muted) {
           if (!isSoloWindow()) { playSound('nudge'); desktopShake(roomId); }
-          desktopNotify(`${name} sent a nudge`, 'Open Ember to answer.');
+          desktopNotify(`${name} sent a nudge`, 'Open Hearth Live Messenger to answer.');
           desktopAttention(true);
           navigator.vibrate?.([120, 60, 120, 60, 200]);
         }
@@ -310,7 +310,7 @@ export const useStore = create<State>((set, get) => {
         break;
       }
       case 'call.ring':
-        desktopNotify(`${String(f.fromName)} is calling`, 'Open Ember to answer.');
+        desktopNotify(`${String(f.fromName)} is calling`, 'Open Hearth Live Messenger to answer.');
         desktopAttention(true);
         set({ ring: { roomId: String(f.roomId), fromUserId: String(f.fromUserId), fromName: String(f.fromName), startedAt: Number(f.startedAt) } });
         break;

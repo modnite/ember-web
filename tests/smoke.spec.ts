@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const user = process.env.EMBER_USER ?? 'me';
-const pass = process.env.EMBER_PASS ?? 'password123';
+const user = process.env.HEARTH_USER ?? 'me';
+const pass = process.env.HEARTH_PASS ?? 'password123';
 
 async function signIn(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('ember.appearanceSetup', 'done'));
