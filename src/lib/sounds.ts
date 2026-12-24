@@ -24,7 +24,8 @@ function context(): AudioContext | null {
 export function unlockAudio(): void {
   const wake = (): void => {
     const c = context();
-    if (c && c.state === 'suspended') void c.resume();
+    // Refused when the device has no working audio output right now: the next tap or key tries again.
+    if (c && c.state === 'suspended') void c.resume().catch(() => undefined);
     if (c && c.state === 'running') for (const e of ['pointerdown', 'keydown', 'touchend']) window.removeEventListener(e, wake);
   };
   for (const e of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(e, wake, { passive: true });
