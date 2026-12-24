@@ -1,9 +1,9 @@
 {
-  "name": "ember-web",
-  "version": "0.18.24",
+  "name": "hearth-web",
+  "version": "0.18.25",
   "private": true,
   "type": "module",
-  "description": "Ember in the browser: a messenger client for a Hearth server, installable as a PWA.",
+  "description": "Hearth Live Messenger in the browser: a messenger client for a Hearth server, installable as a PWA.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json -p tsconfig.node.json && vite build",

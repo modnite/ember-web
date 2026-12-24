@@ -5,9 +5,9 @@ import { Icon, Sheet, Toggle } from './kit';
 
 const TEXT: Record<PushState, string> = {
   unsupported: 'This browser cannot show notifications.',
-  'needs-install': 'Open Ember from its Home Screen icon to enable iPhone or iPad notifications.',
+  'needs-install': 'Open Hearth Live Messenger from its Home Screen icon to enable iPhone or iPad notifications.',
   blocked: 'The system reports notifications as blocked. Try enabling them or open Notification help.',
-  off: 'Receive message and call alerts when Ember is closed.',
+  off: 'Receive message and call alerts when Hearth Live Messenger is closed.',
   on: 'This device is registered for notifications.',
   'server-off': 'This server has no push notifications set up.',
   unregistered: 'Permission is allowed, but this device needs to reconnect to the server.',
@@ -56,11 +56,11 @@ export function NotificationSettings({ installed, ios, onError }: { installed: b
     {state === 'on' ? <button type="button" className="setting" onClick={() => void api.pushTest().then((result) => onError(result.sent ? 'Sent. Check your notifications.' : result.error ?? 'Nothing was sent.')).catch((error: Error) => onError(error.message))}><Icon name="bell" className="ico" /><span className="main">Send a test notification</span></button> : null}
     {help ? <Sheet title="Notification help" onClose={() => setHelp(false)} actions={<button className="btn" onClick={() => setHelp(false)}>Done</button>}>
       {ios ? <>
-        <p>iPhone and iPad notifications require iOS or iPadOS 16.4 or later and Ember opened from its Home Screen icon.</p>
-        <p>If needed, open Ember in Safari, tap Share, then Add to Home Screen. Keep Open as Web App enabled if that option appears, and launch the new icon.</p>
-        <p>Tap Enable notifications in Ember, then Allow in the iOS prompt.</p>
-        <p>If no prompt appears, open iPhone Settings → Notifications → Ember and turn on Allow Notifications, if Ember is listed. Return here to check again.</p>
-        <p>If Ember is not listed, confirm that the Home Screen icon opens the installed web app rather than a Safari bookmark. The blocked status alone does not mean you declined a prompt.</p>
+        <p>iPhone and iPad notifications require iOS or iPadOS 16.4 or later and Hearth Live Messenger opened from its Home Screen icon.</p>
+        <p>If needed, open Hearth Live Messenger in Safari, tap Share, then Add to Home Screen. Keep Open as Web App enabled if that option appears, and launch the new icon.</p>
+        <p>Tap Enable notifications in Hearth Live Messenger, then Allow in the iOS prompt.</p>
+        <p>If no prompt appears, open iPhone Settings → Notifications → Hearth and turn on Allow Notifications, if Hearth is listed. Return here to check again.</p>
+        <p>If Hearth is not listed, confirm that the Home Screen icon opens the installed web app rather than a Safari bookmark. The blocked status alone does not mean you declined a prompt.</p>
         <p>If alerts are enabled but quiet, also check Focus and notification delivery settings.</p>
       </> : <p>Allow notifications for this site in your browser settings, then return here and enable them. Check system notification and Focus settings if delivery is quiet.</p>}
       <p>Use Send a test notification after this device is registered. An app update cannot override a system-level block.</p>

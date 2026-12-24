@@ -6,8 +6,8 @@ import { useStore } from '../lib/store';
 import { Icon, Sheet } from './kit';
 
 const SLOTS: Record<SoundSlot, { title: string; pref: 'messageSound' | 'callSound'; own: string }> = {
-  message: { title: 'Message sound', pref: 'messageSound', own: "Ember's chime" },
-  call: { title: 'Ringtone', pref: 'callSound', own: "Ember's ringtone" },
+  message: { title: 'Message sound', pref: 'messageSound', own: 'Hearth chime' },
+  call: { title: 'Ringtone', pref: 'callSound', own: 'Hearth ringtone' },
 };
 
 function Radio({ checked, label, onSelect }: { checked: boolean; label: string; onSelect: () => void }) {
@@ -27,11 +27,11 @@ function SoundSheet({ slot, onClose }: { slot: SoundSlot; onClose: () => void })
   const pick = useRef<HTMLInputElement>(null);
   const [name, setName] = useState<string | null>(null);
   useEffect(() => { void loadSound(slot).then((f) => setName(f?.name ?? null)); }, [slot]);
-  const choose = (v: 'ember' | 'none' | 'file'): void => { set({ [def.pref]: v } as Partial<ReturnType<typeof usePrefs.getState>>); };
+  const choose = (v: 'own' | 'none' | 'file'): void => { set({ [def.pref]: v } as Partial<ReturnType<typeof usePrefs.getState>>); };
   return (
     <Sheet title={def.title} onClose={onClose} actions={<><button className="btn text" onClick={() => previewSound(slot)}>Try it</button><button className="btn" onClick={onClose}>Done</button></>}>
       <div role="radiogroup" aria-label={def.title}>
-        <Radio checked={choice === 'ember'} label={def.own} onSelect={() => choose('ember')} />
+        <Radio checked={choice === 'own'} label={def.own} onSelect={() => choose('own')} />
         <Radio checked={choice === 'none'} label="None" onSelect={() => choose('none')} />
         {name ? <Radio checked={choice === 'file'} label={name} onSelect={() => choose('file')} /> : null}
       </div>
@@ -46,7 +46,7 @@ function SoundSheet({ slot, onClose }: { slot: SoundSlot; onClose: () => void })
         });
       }} />
       <button type="button" className="btn tonal block" style={{ marginTop: 12 }} onClick={() => pick.current?.click()}>Choose a sound file</button>
-      {name ? <button type="button" className="btn text block" onClick={() => { void clearSound(slot).then(() => { setName(null); if (choice === 'file') choose('ember'); }); }}>Remove {name.length > 24 ? `${name.slice(0, 24)}…` : name}</button> : null}
+      {name ? <button type="button" className="btn text block" onClick={() => { void clearSound(slot).then(() => { setName(null); if (choice === 'file') choose('own'); }); }}>Remove {name.length > 24 ? `${name.slice(0, 24)}…` : name}</button> : null}
     </Sheet>
   );
 }
@@ -58,7 +58,7 @@ export function SoundRows() {
   const [open, setOpen] = useState<SoundSlot | null>(null);
   const [names, setNames] = useState<Record<SoundSlot, string | null>>({ message: null, call: null });
   useEffect(() => { void Promise.all([loadSound('message'), loadSound('call')]).then(([m, c]) => setNames({ message: m?.name ?? null, call: c?.name ?? null })); }, [open, message, call]);
-  const label = (slot: SoundSlot, choice: 'ember' | 'none' | 'file'): string => (choice === 'none' ? 'None' : choice === 'file' && names[slot] ? names[slot]! : SLOTS[slot].own);
+  const label = (slot: SoundSlot, choice: 'own' | 'none' | 'file'): string => (choice === 'none' ? 'None' : choice === 'file' && names[slot] ? names[slot]! : SLOTS[slot].own);
   return (
     <>
       <button type="button" className="setting" onClick={() => setOpen('message')}><Icon name="music" className="ico" /><span className="main">Message sound<small>{label('message', message)}</small></span></button>

@@ -1,3 +1,4 @@
+import { STORED } from '../lib/storedNames';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { startCall } from '../lib/call';
@@ -294,7 +295,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
   useEffect(() => {
     void openRoom(roomId);
     stick.current = true;
-    setDraft(window.localStorage?.getItem(`ember.draft.${roomId}`) ?? '');
+    setDraft(window.localStorage?.getItem(`${STORED}.draft.${roomId}`) ?? '');
     setFiles([]);
     setInfo(false);
     return () => void openRoom(null);
@@ -303,8 +304,8 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
   // Drafts survive switching chats and reloads, as they do in the Android app.
   useEffect(() => {
     try {
-      if (draft) localStorage.setItem(`ember.draft.${roomId}`, draft);
-      else localStorage.removeItem(`ember.draft.${roomId}`);
+      if (draft) localStorage.setItem(`${STORED}.draft.${roomId}`, draft);
+      else localStorage.removeItem(`${STORED}.draft.${roomId}`);
     } catch {
       /* storage blocked: the draft only lives while the chat is open */
     }
@@ -766,7 +767,7 @@ function EncryptionBanner() {
     <div className="banner" role="status">
       <Icon name="lock" />
       <span className="grow">
-        {e2ee.status === 'waiting' ? 'Waiting for one of your other devices to approve this browser. Open Ember on your phone and this will unlock.' : 'This chat is end-to-end encrypted. Set up encryption in this browser to read and write.'}
+        {e2ee.status === 'waiting' ? 'Waiting for one of your other devices to approve this browser. Open Hearth Live Messenger on your phone and this will unlock.' : 'This chat is end-to-end encrypted. Set up encryption in this browser to read and write.'}
       </span>
       <button type="button" className="btn tonal" disabled={e2ee.busy} onClick={() => void setupE2ee(e2ee.status !== 'waiting')}>{e2ee.status === 'waiting' ? 'Check again' : 'Set up'}</button>
     </div>

@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 async function openChat(page: Page): Promise<void> {
   await page.goto('/');
-  await page.locator('#u').fill(process.env.EMBER_USER ?? 'me');
-  await page.locator('#p').fill(process.env.EMBER_PASS ?? 'password123');
+  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
+  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: /Weekend plans/ }).click();
   await expect(page.getByRole('log')).toBeVisible();
@@ -178,7 +178,7 @@ test('nudge: the button sends one, and a nudge from someone else shakes the chat
   expect(order.n).toBeGreaterThanOrEqual(0);
   expect(order.m).toBeGreaterThan(order.n);
   // someone else nudges the same group (a second account on the scratch server)
-  const other = await request.post('/api/auth/login', { data: { username: process.env.EMBER_OTHER ?? 'maya', password: process.env.EMBER_PASS ?? 'password123' } });
+  const other = await request.post('/api/auth/login', { data: { username: process.env.HEARTH_OTHER ?? 'maya', password: process.env.HEARTH_PASS ?? 'password123' } });
   test.skip(!other.ok(), 'no second account on this server');
   const rooms = (await (await request.get('/api/rooms')).json()) as { rooms: Array<{ id: string; name: string }> };
   const room = rooms.rooms.find((r) => r.name === 'Weekend plans')!;
@@ -190,8 +190,8 @@ test('nudge: the button sends one, and a nudge from someone else shakes the chat
 
 test('search: message text is found and opens at the message', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#u').fill(process.env.EMBER_USER ?? 'me');
-  await page.locator('#p').fill(process.env.EMBER_PASS ?? 'password123');
+  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
+  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: /New chat/ })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search chats' }).fill('bakery');
@@ -286,8 +286,8 @@ test.describe('without cookies', () => {
     // A browser that blocks cookies: the sign-in works but the next request carries no session, so the server answers 401.
     await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' }));
     await page.goto('/');
-    await page.locator('#u').fill(process.env.EMBER_USER ?? 'me');
-    await page.locator('#p').fill(process.env.EMBER_PASS ?? 'password123');
+    await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
+    await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toContainText('did not keep the sign-in');
     await expect(page.getByRole('alert')).toContainText('Block All Cookies');
@@ -337,14 +337,14 @@ test('shared pictures, files and voice: the chat details list what was shared', 
 
 test('archive from the chat list: right click, archive, find it under Archived, bring it back', async ({ page, request }, info) => {
   // A group of its own, so the three browsers running together do not archive the same chat.
-  const login = await request.post('/api/auth/login', { data: { username: process.env.EMBER_USER ?? 'me', password: process.env.EMBER_PASS ?? 'password123' } });
+  const login = await request.post('/api/auth/login', { data: { username: process.env.HEARTH_USER ?? 'me', password: process.env.HEARTH_PASS ?? 'password123' } });
   expect(login.ok()).toBe(true);
   const name = `Archive check ${info.project.name} ${Date.now()}`;
   const made = await request.post('/api/rooms', { data: { name, memberIds: [] } });
   expect(made.ok()).toBe(true);
   await page.goto('/');
-  await page.locator('#u').fill(process.env.EMBER_USER ?? 'me');
-  await page.locator('#p').fill(process.env.EMBER_PASS ?? 'password123');
+  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
+  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   const row = page.getByRole('button', { name: new RegExp(name) });
   await expect(row).toBeVisible();
@@ -367,8 +367,8 @@ test('desktop app: a chat opens in its own window unless that is switched off, a
   });
   const calls = (): Promise<Array<[string, Record<string, string>]>> => page.evaluate(() => (window as unknown as { __calls: Array<[string, Record<string, string>]> }).__calls);
   await page.goto('/');
-  await page.locator('#u').fill(process.env.EMBER_USER ?? 'me');
-  await page.locator('#p').fill(process.env.EMBER_PASS ?? 'password123');
+  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
+  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   const row = page.getByRole('button', { name: /Weekend plans/ });
   // On by default: the click asks the shell for a window and the page stays on the list.
@@ -388,7 +388,7 @@ test('desktop app: a chat opens in its own window unless that is switched off, a
   await row.click();
   await expect(page.getByRole('log')).toBeVisible();
   // A chat window: just the chat, named after it.
-  const login = await request.post('/api/auth/login', { data: { username: process.env.EMBER_USER ?? 'me', password: process.env.EMBER_PASS ?? 'password123' } });
+  const login = await request.post('/api/auth/login', { data: { username: process.env.HEARTH_USER ?? 'me', password: process.env.HEARTH_PASS ?? 'password123' } });
   expect(login.ok()).toBe(true);
   const rooms = (await (await request.get('/api/rooms')).json()) as { rooms: Array<{ id: string; name: string }> };
   const id = rooms.rooms.find((r) => r.name === 'Weekend plans')!.id;

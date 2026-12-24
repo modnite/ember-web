@@ -1,6 +1,7 @@
+import { STORED } from './storedNames';
 // The six reactions in the message menu are the ones you use most, as in the Android app. Until you have used six, the usual ones fill the rest.
 
-const KEY = 'ember.emojiUse';
+const KEY = `${STORED}.emojiUse`;
 export const DEFAULT_QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const KEEP = 60;
 

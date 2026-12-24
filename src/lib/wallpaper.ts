@@ -1,6 +1,7 @@
+import { STORED } from './storedNames';
 // A photo chosen as the chat wallpaper, kept in this browser (IndexedDB), scaled down to what a screen needs.
 
-const DB = 'ember-wallpaper';
+const DB = `${STORED}-wallpaper`;
 const KEY = 'photo';
 
 const open = (): Promise<IDBDatabase> =>

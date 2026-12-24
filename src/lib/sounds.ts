@@ -61,7 +61,7 @@ async function playFile(slot: SoundSlot, loop = false): Promise<HTMLAudioElement
 
 const slotOf = (kind: SoundKind): SoundSlot | null => (kind === 'message' ? 'message' : kind === 'ring' ? 'call' : null);
 
-/** Try a sound the way it will be heard: the chosen file, none, or Ember's own. */
+/** Try a sound the way it will be heard: the chosen file, none, or Hearth Live Messenger's own. */
 export function previewSound(slot: SoundSlot): void {
   const choice = usePrefs.getState()[slot === 'message' ? 'messageSound' : 'callSound'];
   if (choice === 'none') return;

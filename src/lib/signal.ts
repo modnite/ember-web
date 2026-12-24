@@ -1,3 +1,4 @@
+import { STORED } from './storedNames';
 // Signal's public sticker packs, the same ones the Android app offers. A pack is public but sealed: anyone with the pack's key (the public
 // directory lists it) can fetch and open it, with no account. The key makes two keys with HKDF (an AES key and a MAC key). Every file is a
 // 16 byte IV, the AES-CBC data and a 32 byte MAC. The pictures come straight from Signal's servers to this browser.
@@ -193,7 +194,7 @@ async function fetchBytes(url: string): Promise<Uint8Array> {
   return new Uint8Array(await r.arrayBuffer());
 }
 
-const DIR_KEY = 'ember.signal.directory';
+const DIR_KEY = `${STORED}.signal.directory`;
 const DIR_AGE = 7 * 24 * 3600 * 1000;
 let directory: Promise<SignalPack[]> | null = null;
 

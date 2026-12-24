@@ -105,7 +105,7 @@ export function App() {
   const openChatWindow = useCallback((id: string) => {
     const st = useStore.getState();
     const room = st.rooms.find((r) => r.id === id);
-    desktopOpenChat(id, room && st.me ? roomTitle(room, st.me.id) : 'Ember');
+    desktopOpenChat(id, room && st.me ? roomTitle(room, st.me.id) : 'Hearth Live Messenger');
   }, []);
   const openChat = useCallback((id: string) => {
     if (isDesktop() && !isSoloWindow() && usePrefs.getState().desktopChatWindows) openChatWindow(id);
@@ -141,7 +141,7 @@ export function App() {
   }, [chatWindows, solo, openChatWindow]);
   const back = useCallback(() => go(`#/${last === 'chats' ? '' : last}`), [go, last]);
 
-  if (boot === 'loading') return <div className="app" aria-busy="true"><div className="empty-main"><img src="/icons/icon-192.png" alt="" />Ember</div></div>;
+  if (boot === 'loading') return <div className="app" aria-busy="true"><div className="empty-main"><img src="/icons/icon-192.png" alt="" />Hearth Live Messenger</div></div>;
   if (boot === 'signedOut' && setup.pending) return <FirstLook onDone={setup.finish} />;
   if (boot === 'signedOut') return <><Login />{toast ? <div className="toast" role="status">{toast.text}</div> : null}</>;
 

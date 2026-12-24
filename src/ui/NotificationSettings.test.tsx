@@ -23,8 +23,8 @@ it('provides Home Screen and system-settings recovery steps without assuming a d
   render(<NotificationSettings installed ios onError={vi.fn()} />);
   await screen.findByRole('button', { name: 'Enable notifications' });
   fireEvent.click(screen.getByRole('button', { name: 'Notification help' }));
-  expect(screen.getByText(/If no prompt appears/)).toHaveTextContent('Settings → Notifications → Ember');
-  expect(screen.getByText(/If Ember is not listed/)).toHaveTextContent('does not mean you declined');
+  expect(screen.getByText(/If no prompt appears/)).toHaveTextContent('Settings → Notifications → Hearth');
+  expect(screen.getByText(/If Hearth is not listed/)).toHaveTextContent('does not mean you declined');
 });
 it('cleans up focus listeners when settings closes', async () => {
   const { unmount } = render(<NotificationSettings installed ios onError={vi.fn()} />);

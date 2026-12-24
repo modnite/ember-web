@@ -5,6 +5,7 @@
  * The sign-in travels as a second session made for the purpose (`/api/auth/portable`), kept in this browser and handed to the other server in
  * the address fragment, which is never sent over the network.
  */
+import { STORED } from './storedNames';
 import { desktopAllowServers } from './desktop';
 import type { ServerInfo } from './types';
 
@@ -13,8 +14,8 @@ interface Group {
   epoch: number;
 }
 
-const GROUP_KEY = 'ember.group';
-const TOKEN_KEY = 'ember.portable';
+const GROUP_KEY = `${STORED}.group`;
+const TOKEN_KEY = `${STORED}.portable`;
 const TOKEN_MAX_AGE = 12 * 3600_000;
 const origin = (u: string): string => u.replace(/\/+$/, '');
 
@@ -80,11 +81,12 @@ async function probe(base: string): Promise<ServerInfo | null> {
   }
 }
 
-/** A server of the group is only worth moving this page to if it serves the Ember web app as well as the API. */
-async function servesEmber(base: string): Promise<boolean> {
+/** A server of the group is only worth moving this page to if it serves the Hearth Live Messenger web app as well as the API. */
+async function servesHearth(base: string): Promise<boolean> {
   try {
     const res = await fetch(`${base}/manifest.webmanifest`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
-    return res.ok && ((await res.json()) as { short_name?: string }).short_name === 'Ember';
+    // A server that has not been updated yet still gives the first name.
+    return res.ok && ['hearth', STORED].includes((((await res.json()) as { short_name?: string }).short_name ?? '').toLowerCase());
   } catch {
     return false;
   }
@@ -113,7 +115,7 @@ async function tick(): Promise<void> {
     const main = ranked[0]!;
     if (origin(main.url) !== here) {
       const m = await probe(main.url);
-      if (m && m.cluster?.writable !== false && (await servesEmber(origin(main.url)))) hop(origin(main.url));
+      if (m && m.cluster?.writable !== false && (await servesHearth(origin(main.url)))) hop(origin(main.url));
     }
     return;
   }
@@ -122,7 +124,7 @@ async function tick(): Promise<void> {
   for (const n of ranked) {
     if (origin(n.url) === here) continue;
     const i = await probe(origin(n.url));
-    if (i && i.cluster?.writable !== false && (await servesEmber(origin(n.url)))) {
+    if (i && i.cluster?.writable !== false && (await servesHearth(origin(n.url)))) {
       hop(origin(n.url));
       return;
     }

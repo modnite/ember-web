@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests run against a scratch Hearth server with the built app in front of it (tests/serve.mjs), in the engines people use:
 // WebKit (iPhone and iPad shapes), Chromium-less on purpose, and Firefox through its own runner when installed.
-const base = process.env.EMBER_URL ?? 'http://localhost:18300';
+const base = process.env.HEARTH_URL ?? 'http://localhost:18300';
 export default defineConfig({
   testDir: 'tests',
   timeout: 60_000,

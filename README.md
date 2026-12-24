@@ -1,6 +1,6 @@
-# Ember web
+# Hearth Live Messenger web
 
-Ember in the browser. It talks to a Hearth server and installs as a PWA. You sign in with your Hearth account. The Android app is not needed.
+Hearth Live Messenger in the browser. It talks to a Hearth server and installs as a PWA. You sign in with your Hearth account. The Android app is not needed.
 
 Live at https://ember.cdsrv.com.
 

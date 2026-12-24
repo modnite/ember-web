@@ -1,9 +1,10 @@
+import { STORED } from './storedNames';
 import { create } from 'zustand';
 
 /** Settings kept on this browser. Everything is read and written defensively: storage can be blocked (private windows, some iOS modes). */
 export interface Prefs {
   theme: 'system' | 'light' | 'dark' | 'black';
-  /** The accent colour as "#rrggbb", or empty for Ember's own orange. */
+  /** The accent colour as "#rrggbb", or empty for Hearth Live Messenger's own orange. */
   accent: string;
   /** The flat colour under the doodles: the chat's own, a wash of the accent, or a photo. */
   wallpaper: 'default' | 'accent' | 'photo';
@@ -33,9 +34,9 @@ export interface Prefs {
   desktopChatWindows: boolean;
   /** The desktop app: system notices for new messages, nudges and calls, and a flashing taskbar button. */
   desktopAlerts: boolean;
-  /** The sound for a new message and for a ring: Ember's own, none, or a file you chose. */
-  messageSound: 'ember' | 'none' | 'file';
-  callSound: 'ember' | 'none' | 'file';
+  /** The sound for a new message and for a ring: Hearth Live Messenger's own, none, or a file you chose. */
+  messageSound: 'own' | 'none' | 'file';
+  callSound: 'own' | 'none' | 'file';
   /** The devices chosen for calls (empty: the browser's own choice). */
   micId: string;
   camId: string;
@@ -45,8 +46,8 @@ export interface Prefs {
   imgurId: string;
 }
 
-const KEY = 'ember.prefs';
-const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'ember', callSound: 'ember', micId: '', camId: '', speakerId: '', giphyKey: '', imgurId: '' };
+const KEY = `${STORED}.prefs`;
+const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'own', callSound: 'own', micId: '', camId: '', speakerId: '', giphyKey: '', imgurId: '' };
 
 /** The first wallpaper choices (doodles, gradient, dots, plain) become a flat colour with the doodles switched on or off. */
 function migrate(saved: Record<string, unknown>): Record<string, unknown> {
@@ -63,9 +64,15 @@ function nudgeInBar(saved: Record<string, unknown>): Record<string, unknown> {
   return { ...saved, nudgeButton: true, nudgeInBarDone: true };
 }
 
+/** The app's own sounds used to be saved under its first name. */
+function ownSounds(saved: Record<string, unknown>): Record<string, unknown> {
+  const own = (v: unknown): unknown => (v === STORED ? 'own' : v);
+  return { ...saved, ...('messageSound' in saved && { messageSound: own(saved.messageSound) }), ...('callSound' in saved && { callSound: own(saved.callSound) }) };
+}
+
 function load(): Prefs {
   try {
-    return { ...DEFAULTS, ...(nudgeInBar(migrate(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>)) as Partial<Prefs>) };
+    return { ...DEFAULTS, ...(nudgeInBar(ownSounds(migrate(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>))) as Partial<Prefs>) };
   } catch {
     return { ...DEFAULTS };
   }

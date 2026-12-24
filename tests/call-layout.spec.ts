@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Needs the dev server (EMBER_URL), so the page can import the call store as a module. A poster image stands in for the video.
+// Needs the dev server (HEARTH_URL), so the page can import the call store as a module. A poster image stands in for the video.
 async function signIn(page: Page): Promise<void> {
   await page.addInitScript(() => localStorage.setItem('ember.appearanceSetup', 'done'));
   await page.goto('/');
-  await page.locator('#u').fill(process.env.EMBER_USER ?? 'me');
-  await page.locator('#p').fill(process.env.EMBER_PASS ?? 'password123');
+  await page.locator('#u').fill(process.env.HEARTH_USER ?? 'me');
+  await page.locator('#p').fill(process.env.HEARTH_PASS ?? 'password123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: /New chat/ })).toBeVisible();
 }

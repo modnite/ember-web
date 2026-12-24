@@ -1,4 +1,4 @@
-# Ember web: static files only. The Hearth server (/api, /ws) is reached through the box's lan-caddy, which routes by path.
+# Hearth Live Messenger web: static files only. The Hearth server (/api, /ws) is reached through the box's lan-caddy, which routes by path.
 :80 {
 	root * /srv
 	encode zstd gzip

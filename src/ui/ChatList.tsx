@@ -114,7 +114,7 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
     <>
       <div className="topbar">
         {archived ? <IconButton icon="back" label="Back" onClick={() => setArchived(false)} /> : null}
-        <h1>{archived ? 'Archived' : 'Ember'}</h1>
+        <h1>{archived ? 'Archived' : 'Hearth Live Messenger'}</h1>
         {!connected ? <span className="time" aria-live="polite" style={{ fontSize: 12, color: 'var(--on-surface-variant)' }}>{!browserOnline || stuckOffline ? 'Offline.' : 'Connecting.'}</span> : null}
       </div>
       <div className="search">

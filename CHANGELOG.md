@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.25
+
+- The web app is now called Hearth Live Messenger, on every page, in notifications and on the installed icon. Your settings, sign-in and saved stickers stay.
+
 ## 0.18.18
 
 - Reading aloud has a voice choice now. Sam is still the default for its nostalgia, but Mary and Mike are one click away in Settings, and they are only used where the device has no voice of its own — a browser with system voices still speaks with those.
@@ -93,7 +97,7 @@
 
 - Remote microphone and shared-screen audio now have call-owned playback elements, cleaned up when tracks leave and retained while video is minimized. Playback resumes on interaction/return.
 - Cancelled connections cannot overwrite a newer call. Server-provided ICE routes are preserved.
-- Screen shares and presenter cameras have separate tiles; Focus and Back to grid select the stage. Group tiles are larger. Applies to web, PWA and Ember desktop.
+- Screen shares and presenter cameras have separate tiles; Focus and Back to grid select the stage. Group tiles are larger. Applies to web, PWA and Hearth Live Messenger desktop.
 
 ## 0.16.1
 
@@ -112,7 +116,7 @@
 
 ## 0.15.0
 
-- About Ember (Settings, About): the app and server versions, a check for updates, and links to the source of the Android app, the desktop app and the server. In the desktop app it also shows the app's own version, looks for a newer app on GitHub, and downloads and starts the installer (Windows) or opens the download (Mac and Linux).
+- About Hearth Live Messenger (Settings, About): the app and server versions, a check for updates, and links to the source of the Android app, the desktop app and the server. In the desktop app it also shows the app's own version, looks for a newer app on GitHub, and downloads and starts the installer (Windows) or opens the download (Mac and Linux).
 
 ## 0.14.1
 
@@ -139,15 +143,15 @@
 
 ## 0.11.0
 
-* In the Ember desktop app each chat now opens in a window of its own, so each chat has its own taskbar button. A switch in Settings, Chats in their own windows, turns it off for the one-window look. Right click a chat in the list for Open in its own window. A chat window shows only that chat, takes its name from the chat, and leaves sounds, notices and the unread count to the main window. Nothing changes in a browser.
+* In the Hearth Live Messenger desktop app each chat now opens in a window of its own, so each chat has its own taskbar button. A switch in Settings, Chats in their own windows, turns it off for the one-window look. Right click a chat in the list for Open in its own window. A chat window shows only that chat, takes its name from the chat, and leaves sounds, notices and the unread count to the main window. Nothing changes in a browser.
 
 ## 0.10.1
 
-* In the Ember desktop app, Settings has a Server row and the sign-in page has a Change server link, so the server can be changed without finding the tray menu. Nothing changes in a browser.
+* In the Hearth Live Messenger desktop app, Settings has a Server row and the sign-in page has a Change server link, so the server can be changed without finding the tray menu. Nothing changes in a browser.
 
 ## 0.10.0
 
-* Ready for the Ember desktop app: inside it, new messages, nudges and calls show system notices and flash the taskbar, the unread count goes to the tray icon, and Settings has a Desktop alerts switch in place of the browser push row. In a browser nothing changes.
+* Ready for the Hearth Live Messenger desktop app: inside it, new messages, nudges and calls show system notices and flash the taskbar, the unread count goes to the tray icon, and Settings has a Desktop alerts switch in place of the browser push row. In a browser nothing changes.
 * The switches have the same measurements as the Android ones: the knob is centred when off, and has equal gaps at the top, bottom and right when on.
 
 ## 0.9.0
@@ -156,7 +160,7 @@
 * Shared pictures, files and voice: the chat details have a list of everything shared in the chat, newest first. Pictures and videos in a grid by month, files and voice messages in a list, older ones on request. Sealed pictures open once encryption is set up in this browser.
 * Archive from the chat list, as in the Android app: right click a chat, or press and hold on a phone, and choose Archive or Unarchive. No need to open the chat first.
 * The picture viewer plays videos, and Escape in it closes only the viewer, not the sheet underneath.
-* The sign-in page shows the Ember speech bubble and flame on its own in the accent colour, no circle or tile around it, as in the Android app.
+* The sign-in page shows the Hearth Live Messenger speech bubble and flame on its own in the accent colour, no circle or tile around it, as in the Android app.
 
 ## 0.8.3
 
@@ -194,7 +198,7 @@
 
 ## 0.5.1
 
-* If a browser signs you in but does not keep the sign-in (iPhone: Block All Cookies, a private tab, or another app's built-in browser), Ember now says so and says what to change. Before, it showed only "Unauthorized".
+* If a browser signs you in but does not keep the sign-in (iPhone: Block All Cookies, a private tab, or another app's built-in browser), Hearth Live Messenger now says so and says what to change. Before, it showed only "Unauthorized".
 * The wallpaper shapes are drawn as clean single strokes: no overlapping petals, no crossing lines.
 
 ## 0.5.0

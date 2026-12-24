@@ -1,8 +1,9 @@
+import { STORED } from './storedNames';
 // A sound file chosen for new messages or for ringing, kept in this browser (IndexedDB, as bytes: Safari and WebKit shells refuse a Blob there).
 
 export type SoundSlot = 'message' | 'call';
 
-const DB = 'ember-sounds';
+const DB = `${STORED}-sounds`;
 const MAX_BYTES = 3 * 1024 * 1024;
 
 const open = (): Promise<IDBDatabase> =>
