@@ -3,9 +3,9 @@ import { useStore } from '../lib/store';
 import { Avatar, Icon, Sheet, Toggle } from './kit';
 
 /** Start a chat with someone you know, or make a group. Only people you are connected to are offered (the server never lists strangers). */
-export function NewChat({ onClose, onOpen }: { onClose: () => void; onOpen: (roomId: string) => void }) {
+export function NewChat({ onClose, onOpen, startGroup = false }: { startGroup?: boolean; onClose: () => void; onOpen: (roomId: string) => void }) {
   const { users, contacts, rooms, me, openDm, createGroup, showToast } = useStore();
-  const [group, setGroup] = useState(false);
+  const [group, setGroup] = useState(startGroup);
   const [q, setQ] = useState('');
   const [name, setName] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
@@ -56,7 +56,7 @@ export function NewChat({ onClose, onOpen }: { onClose: () => void; onOpen: (roo
         <>
           <label className="field-label" htmlFor="gn">Group name</label>
           <input id="gn" className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoFocus />
-          <Toggle icon="lock" title="End-to-end encrypted" checked={encrypted} onChange={setEncrypted} />
+          <Toggle title="End-to-end encrypted" checked={encrypted} onChange={setEncrypted} />
         </>
       ) : (
         <button type="button" className="menu-item" style={{ padding: 0 }} onClick={() => setGroup(true)}>
@@ -73,7 +73,7 @@ export function NewChat({ onClose, onOpen }: { onClose: () => void; onOpen: (roo
             <span style={{ flex: 1, minWidth: 0 }}>{u!.displayName}<small style={{ display: 'block', color: 'var(--on-surface-variant)' }}>@{u!.username}</small></span>
           </button>
         ))}
-        {people.length === 0 ? <p className="empty">Nobody here yet. Add a friend from the People tab first.</p> : null}
+        {people.length === 0 ? <p className="empty">Nobody here yet.</p> : null}
       </div>
     </Sheet>
   );

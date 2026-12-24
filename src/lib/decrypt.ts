@@ -23,14 +23,17 @@ export function decryptBody(
   body: string,
   groupKey: Uint8Array | null,
   keys: GroupKeys | null,
+  older: Record<string, Uint8Array> = {},
 ): DecryptResult {
   if (!body) return { text: '', locked: false, failed: false };
 
   if (isEncryptedV2(body)) {
-    if (!groupKey) return { text: '', locked: true, failed: false };
+    // "enc:v2:<key id>:…": an older message may be under an older key.
+    const use = older[body.split(':')[2] ?? ''] ?? groupKey;
+    if (!use) return { text: '', locked: true, failed: false };
     try {
       return {
-        text: decryptWithRoomKey(roomKeyFromGroup(groupKey, roomId, 'chat'), body),
+        text: decryptWithRoomKey(roomKeyFromGroup(use, roomId, 'chat'), body),
         locked: false,
         failed: false,
       };

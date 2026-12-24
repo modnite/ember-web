@@ -3,20 +3,19 @@ import { usePrefs, type Prefs } from '../lib/prefs';
 import { ACCENTS, WALLPAPERS, accentName, onColor, parseHex, wallpaperCss, washColor, type WallpaperChoice } from '../lib/theme';
 import { hasPhoto, loadPhoto, savePhoto } from '../lib/wallpaper';
 import { useStore } from '../lib/store';
-import { Icon, Sheet, Toggle, type IconName } from './kit';
+import { Icon, Sheet, Toggle } from './kit';
 
 const THEMES: Array<[Prefs['theme'], string]> = [
   ['system', 'Same as the device'],
   ['light', 'Light'],
   ['dark', 'Dark'],
-  ['black', 'Black (pure black, saves power on OLED screens)'],
+  ['black', 'Black'],
 ];
 
-function Row({ icon, title, sub, onClick }: { icon: IconName; title: string; sub: string; onClick: () => void }) {
+function Row({ title, sub, onClick }: { title: string; sub: string; onClick: () => void }) {
   return (
     <button type="button" className="setting" onClick={onClick}>
-      <Icon name={icon} className="ico" />
-      <span className="main">{title}<small>{sub}</small></span>
+      <span className="main">{title}</span><span className="value">{sub}</span>
     </button>
   );
 }
@@ -31,7 +30,7 @@ function Radio({ checked, label, onSelect }: { checked: boolean; label: string; 
 }
 
 /** What the accent looks like now: the page's own primary colour, which is the accent in light and its lighter form in dark. */
-const currentInk = (): string => parseHex(getComputedStyle(document.documentElement).getPropertyValue('--primary')) ?? '#e8590c';
+const currentInk = (): string => parseHex(getComputedStyle(document.documentElement).getPropertyValue('--primary')) ?? '#2f94c4';
 const isDark = (): boolean => document.documentElement.dataset.theme === 'dark';
 
 function ThemeSheet({ onClose }: { onClose: () => void }) {
@@ -55,7 +54,7 @@ function AccentSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Accent colour" onClose={onClose} actions={<button className="btn text" onClick={onClose}>Close</button>}>
       <div className="swatches" role="radiogroup" aria-label="Accent colour">
         {ACCENTS.map((a) => {
-          const shown = a.hex ?? '#e8590c';
+          const shown = a.hex ?? '#2f94c4';
           const on = (a.hex ?? '') === accent;
           return (
             <button key={a.name} type="button" role="radio" aria-checked={on} className={`swatch${on ? ' on' : ''}`} onClick={() => { set({ accent: a.hex ?? '' }); onClose(); }}>
@@ -130,6 +129,10 @@ export function AppearanceRows() {
   const theme = usePrefs((s) => s.theme);
   const accent = usePrefs((s) => s.accent);
   const wallpaper = usePrefs((s) => s.wallpaper);
+  const compact = usePrefs((s) => s.compact);
+  const says = usePrefs((s) => s.says);
+  const framed = usePrefs((s) => s.framedTiles);
+  const set = usePrefs((s) => s.set);
   const [dialog, setDialog] = useState<'theme' | 'accent' | 'wallpaper' | null>(null);
   const [photoKept, setPhotoKept] = useState(false);
   useEffect(() => { void hasPhoto().then(setPhotoKept); }, [wallpaper]);
@@ -138,9 +141,12 @@ export function AppearanceRows() {
   const wallLabel = (wallpaper === 'photo' && photoKept ? 'Your photo' : WALLPAPERS.find((w) => w.id === wallpaper)?.label ?? 'Default') + (wallpaper !== 'photo' ? (doodles ? ', with doodles' : ', no doodles') : '');
   return (
     <>
-      <Row icon="palette" title="Theme" sub={themeLabel} onClick={() => setDialog('theme')} />
-      <Row icon="palette" title="Accent colour" sub={accent ? accentName(accent) : 'Hearth'} onClick={() => setDialog('accent')} />
-      <Row icon="photo" title="Chat wallpaper" sub={wallLabel} onClick={() => setDialog('wallpaper')} />
+      <Row title="Theme" sub={themeLabel} onClick={() => setDialog('theme')} />
+      <Row title="Accent colour" sub={accent ? accentName(accent) : 'Hearth'} onClick={() => setDialog('accent')} />
+      <Row title="Chat wallpaper" sub={wallLabel} onClick={() => setDialog('wallpaper')} />
+      <Toggle title="“Name says:” lines" checked={says} onChange={(v) => set({ says: v })} />
+      <Toggle title="Framed picture tiles" checked={framed} onChange={(v) => set({ framedTiles: v })} />
+      <div className="setting"><span className="main">Size</span><span className="seg" role="group" aria-label="Size">{([false, true] as const).map((c) => <button key={String(c)} type="button" aria-pressed={compact === c} onClick={() => set({ compact: c })}>{c ? 'Compact' : 'Comfortable'}</button>)}</span></div>
       {dialog === 'theme' ? <ThemeSheet onClose={() => setDialog(null)} /> : null}
       {dialog === 'accent' ? <AccentSheet onClose={() => setDialog(null)} /> : null}
       {dialog === 'wallpaper' ? <WallpaperSheet onClose={() => setDialog(null)} /> : null}

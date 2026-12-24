@@ -4,7 +4,7 @@ import { create } from 'zustand';
 /** Settings kept on this browser. Everything is read and written defensively: storage can be blocked (private windows, some iOS modes). */
 export interface Prefs {
   theme: 'system' | 'light' | 'dark' | 'black';
-  /** The accent colour as "#rrggbb", or empty for Hearth Live Messenger's own orange. */
+  /** The accent colour as "#rrggbb", or empty for Hearth blue. */
   accent: string;
   /** The flat colour under the doodles: the chat's own, a wash of the accent, or a photo. */
   wallpaper: 'default' | 'accent' | 'photo';
@@ -14,6 +14,8 @@ export interface Prefs {
   wallpaperDim: number;
   /** Counts photo changes, so the page redraws the wallpaper. */
   wallpaperPhoto: number;
+  /** Compact makes rows, headers and text smaller, so more fits in a window. */
+  compact: boolean;
   enterSends: boolean;
   sounds: boolean;
   spellcheck: boolean;
@@ -24,6 +26,8 @@ export interface Prefs {
   crashReports: boolean;
   /** Photos go out in HD (more detail, larger) instead of Standard. */
   sendHd: boolean;
+  /** "Mira says:" above each run of messages. */
+  says: boolean;
   /** A Nudge button in the top bar of every chat. Off puts Nudge in the attach menu. */
   nudgeButton: boolean;
   /** Read incoming messages aloud, one at a time. Off by default. */
@@ -34,6 +38,12 @@ export interface Prefs {
   desktopChatWindows: boolean;
   /** The desktop app: system notices for new messages, nudges and calls, and a flashing taskbar button. */
   desktopAlerts: boolean;
+  /** Pictures in the square frame with the status colour. Off: plain rounded pictures with a small status square. */
+  framedTiles: boolean;
+  /** Notes about a low battery in calls, yours and the others'. */
+  lowBatteryNotes: boolean;
+  /** Notifications show what the message says. */
+  showText: boolean;
   /** The sound for a new message and for a ring: Hearth Live Messenger's own, none, or a file you chose. */
   messageSound: 'own' | 'none' | 'file';
   callSound: 'own' | 'none' | 'file';
@@ -41,13 +51,16 @@ export interface Prefs {
   micId: string;
   camId: string;
   speakerId: string;
-  /** Your own keys for the GIF services that need one (kept in this browser only). */
-  giphyKey: string;
-  imgurId: string;
+  /** What stands behind you in calls. */
+  background: 'off' | 'blur' | 'remove';
+  /** The colour that stands there when the room is removed. */
+  backgroundColour: string;
+  /** Whole pictures with bars around them in calls, instead of pictures that fill their tile. */
+  fitVideo: boolean;
 }
 
 const KEY = `${STORED}.prefs`;
-const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'own', callSound: 'own', micId: '', camId: '', speakerId: '', giphyKey: '', imgurId: '' };
+const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, compact: false, framedTiles: true, lowBatteryNotes: true, showText: true, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, says: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'own', callSound: 'own', micId: '', camId: '', speakerId: '', background: 'off', backgroundColour: '#2f6f94', fitVideo: false };
 
 /** The first wallpaper choices (doodles, gradient, dots, plain) become a flat colour with the doodles switched on or off. */
 function migrate(saved: Record<string, unknown>): Record<string, unknown> {

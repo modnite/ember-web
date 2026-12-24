@@ -1,46 +1,68 @@
 import { STORED } from '../lib/storedNames';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { startCall } from '../lib/call';
 import { windowShakes } from '../lib/desktop';
-import { clock, dayLabel, isOnline, isSticker, roomPeer, roomTitle, sameDay } from '../lib/format';
+import { clock, dayLabel, isSticker, presenceOf, roomPeer, roomPresence, roomTitle, sameDay, STATUS_WORDS } from '../lib/format';
+import { fromHtml, oneLine, parseMessage, strip, type Block, type Span } from '../lib/formatting';
 import { hush, say } from '../lib/speech';
 import { usePrefs } from '../lib/prefs';
-import { useStore } from '../lib/store';
-import { isIOS } from '../lib/viewport';
-import type { LinkPreview, Message, Room, User } from '../lib/types';
-import { Avatar, Confirm, Icon, IconButton, Sheet, type IconName } from './kit';
+import { openChats, useStore } from '../lib/store';
+import type { LinkPreview, Message, Room, User, RoomMediaItem } from '../lib/types';
+import { isMuted } from '../lib/mute';
+import { Avatar, Confirm, Icon, IconButton, MenuItem, NudgeIcon, Pop, Sheet } from './kit';
+import { ChatPins, ChatSearch, PinBar } from './ChatFinds';
+import { SharedMedia } from './SharedMedia';
 import { addFav } from '../lib/favourites';
+import { keepSticker, sendSticker } from '../lib/stickers';
 import { quickReactions } from '../lib/emojiUse';
 import { isJumbo } from '../lib/emoji';
 import { Emoji, EmojiText } from './EmojiText';
 import { EmojiPicker, MediaPanel } from './MediaPanel';
-import { AttachmentView, attachmentBlob, Viewer } from './media';
+import { AttachmentView, attachmentBlob, kind } from './media';
+import { MediaViewer, viewable } from './MediaViewer';
 import { Recorder } from './Recorder';
 import { insertMention, mentionMatches, mentionTrigger, splitMentions, type Person } from '../lib/mentions';
 import { RoomInfo } from './RoomInfo';
+import { isViewable, SendScreen } from './SendScreen';
 
 const URL_RE = /(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/g;
 
-/** Words of a message that are not links: a member named after @ is highlighted, and yours stands out more. */
-function Mentioned({ text, members, meId }: { text: string; members: Person[]; meId: string }) {
+/** A stretch of words in its styles. A member named after @ is highlighted, and yours stands out more. */
+function Words({ spans, members, meId }: { spans: Span[]; members: Person[]; meId: string }) {
   return (
     <>
-      {splitMentions(text, members).map((piece, i) => (piece.mention
-        ? <span key={i} className={`mention${piece.mention.id === meId ? ' me' : ''}`}>{piece.text}</span>
-        : <EmojiText key={i} text={piece.text} />))}
+      {spans.map((s, i) => {
+        let body: ReactNode = s.code || s.link ? <EmojiText text={s.text} /> : splitMentions(s.text, members).map((piece, j) => (piece.mention
+          ? <span key={j} className={`mention${piece.mention.id === meId ? ' me' : ''}`}>{piece.text}</span>
+          : <EmojiText key={j} text={piece.text} />));
+        if (s.code) body = <code>{body}</code>;
+        if (s.link) body = <a href={s.link} target="_blank" rel="noopener noreferrer nofollow">{body}</a>;
+        if (s.strike) body = <s>{body}</s>;
+        if (s.italic) body = <em>{body}</em>;
+        if (s.bold) body = <strong>{body}</strong>;
+        return <Fragment key={i}>{body}</Fragment>;
+      })}
     </>
   );
 }
 
-function Linkified({ text, members = [], meId = '' }: { text: string; members?: Person[]; meId?: string }) {
-  const parts = text.split(URL_RE);
+/** A message's text with its formatting: headings, lists, quotes and code as blocks, everything else inline. */
+const Formatted = memo(function Formatted({ text, members, meId }: { text: string; members: Person[]; meId: string }) {
+  const blocks = useMemo(() => parseMessage(text), [text]);
+  const words = (b: Block): ReactNode => <Words spans={b.spans} members={members} meId={meId} />;
+  if (blocks.length === 1 && blocks[0]!.kind === 'text') return words(blocks[0]!);
   return (
     <>
-      {parts.map((p, i) => (i % 2 === 1 ? <a key={i} href={p} target="_blank" rel="noopener noreferrer nofollow">{p}</a> : <Mentioned key={i} text={p} members={members} meId={meId} />))}
+      {blocks.map((b, i) => (
+        <div key={i} className={`f-${b.kind}${b.kind === 'heading' ? ` h${b.level}` : ''}${b.gap ? ' f-gap' : ''}`} style={b.kind === 'item' && b.level ? { marginLeft: 14 * b.level } : undefined}>
+          {b.kind === 'item' ? <><i>{b.marker}</i><span>{words(b)}</span></> : b.kind === 'code' ? <pre>{words(b)}</pre> : words(b)}
+        </div>
+      ))}
     </>
   );
-}
+});
+const NOBODY: Person[] = [];
 
 const previews = new Map<string, LinkPreview | null | Promise<LinkPreview | null>>();
 function usePreview(text: string, enabled: boolean): LinkPreview | null {
@@ -67,12 +89,12 @@ interface BubbleProps {
   meId: string;
   mine: boolean;
   first: boolean;
-  last: boolean;
-  showName: boolean;
+  /** The line above a run of messages: "Mira says:". Empty for none. */
+  says: string;
   text: { text: string; locked: boolean; failed: boolean };
   quoteText: string;
   status: 'sending' | 'failed' | 'sent' | 'read';
-  onMenu: (m: Message) => void;
+  onMenu: (m: Message, x: number, y: number) => void;
   /** Start picking several messages with this one. */
   onPick: (m: Message) => void;
   /** Add or remove this message while several are picked. */
@@ -81,14 +103,14 @@ interface BubbleProps {
   onQuickForward: (m: Message) => void;
   selected: boolean;
   selecting: boolean;
-  onOpenMedia: (url: string, name: string) => void;
+  onOpenMedia: (id: string) => void;
   onJump: (id: string) => void;
   onRetry: (m: Message) => void;
   onDiscard: (m: Message) => void;
   onReact: (m: Message, e: string) => void;
 }
 
-const Bubble = memo(function Bubble({ m, room, meId, mine, first, last, showName, text, quoteText, status, onMenu, onPick, onToggle, onReply, onQuickForward, selected, selecting, onOpenMedia, onJump, onRetry, onDiscard, onReact }: BubbleProps) {
+const Bubble = memo(function Bubble({ m, room, meId, mine, first, says, text, quoteText, status, onMenu, onPick, onToggle, onReply, onQuickForward, selected, selecting, onOpenMedia, onJump, onRetry, onDiscard, onReact }: BubbleProps) {
   const timer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const longFired = useRef(false);
@@ -101,7 +123,7 @@ const Bubble = memo(function Bubble({ m, room, meId, mine, first, last, showName
   const quick = !deleted && !selecting && m.attachments.length > 0 && m.attachments.every((a) => /^(image|video)\//.test(a.mime) || isSticker(a));
   const preview = usePreview(text.text, !room.encrypted && !deleted);
   // A picture or video sent alone carries its time on the picture, in a small dark pill, as in the Android app.
-  const mediaOnly = !deleted && !text.locked && !text.text && !m.replyTo && !m.forwarded && !(showName && !mine) && m.attachments.length > 0 && m.attachments.every((x) => /^(image|video)\//.test(x.mime) && !isSticker(x));
+  const mediaOnly = !deleted && !text.locked && !text.text && !m.replyTo && !m.forwarded && m.attachments.length > 0 && m.attachments.every((x) => /^(image|video)\//.test(x.mime) && !isSticker(x));
   const sender = m.user as User | undefined;
 
   const cancel = (): void => {
@@ -123,6 +145,7 @@ const Bubble = memo(function Bubble({ m, room, meId, mine, first, last, showName
 
   return (
     <>
+      {says ? <div className={`says${mine ? ' mine' : ''}`}>{says}</div> : null}
       <div
         ref={rowRef}
         className={`bubble-row ${mine ? 'mine' : 'theirs'}${first ? ' gap' : ' tight'}${selected ? ' selected' : ''}`}
@@ -164,15 +187,15 @@ const Bubble = memo(function Bubble({ m, room, meId, mine, first, last, showName
           if (row) { row.style.transition = 'transform 0.2s'; row.style.transform = ''; }
         }}
       >
-        {!mine && room.kind === 'group' ? (last ? <Avatar user={sender} name={sender?.displayName ?? '?'} size={30} /> : <span style={{ width: 30, flex: 'none' }} />) : null}
         {mine && quick ? <button type="button" className="quick-fwd" aria-label="Forward" title="Forward" onClick={() => onQuickForward(m)}><Icon name="forward" /></button> : null}
         <div
           className={`bubble${deleted ? ' deleted' : ''}${sticker ? ' sticker' : ''}${m.attachments.length && !deleted ? ' has-media' : ''}${mediaOnly ? ' media-only' : ''}${status === 'sending' ? ' pending' : ''}${status === 'failed' ? ' failed' : ''}`}
           role="group"
+          title={mine ? undefined : clock(m.createdAt)}
           aria-label={`${mine ? 'You' : sender?.displayName ?? 'Someone'}, ${clock(m.createdAt)}`}
           tabIndex={0}
-          onContextMenu={(e) => { e.preventDefault(); onMenu(m); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ContextMenu') { e.preventDefault(); onMenu(m); } }}
+          onContextMenu={(e) => { e.preventDefault(); onMenu(m, e.clientX, e.clientY); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ContextMenu') { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); onMenu(m, r.left + 12, r.bottom); } }}
           onClickCapture={(e) => {
             // While several are picked, a tap anywhere on a message (a picture too) adds or removes it.
             if (!selecting || deleted) return;
@@ -186,7 +209,8 @@ const Bubble = memo(function Bubble({ m, room, meId, mine, first, last, showName
             // Links, pictures, the voice player and the quote keep their own taps; selecting text with the mouse is not a tap either.
             if ((e.target as HTMLElement).closest('a, button, audio, video, input, textarea, select, .audio, .quote')) return;
             if (window.getSelection()?.toString()) return;
-            onMenu(m);
+            // With a mouse a plain click does nothing; the menu is on the right button, as on the desktop.
+            if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') onMenu(m, e.clientX, e.clientY);
           }}
           onPointerDown={(e) => {
             if (e.pointerType === 'mouse' || deleted) return;
@@ -200,33 +224,32 @@ const Bubble = memo(function Bubble({ m, room, meId, mine, first, last, showName
           onPointerCancel={cancel}
           onPointerLeave={cancel}
         >
-          {showName && !mine && !sticker ? <div className="sender" style={{ color: sender?.avatarColor }}>{sender?.displayName ?? 'Someone'}</div> : null}
           {m.forwarded && !deleted ? <div className="fwd">Forwarded</div> : null}
           {m.replyTo && !deleted ? (
             <div className="quote" role="button" tabIndex={0} onClick={() => onJump(m.replyTo!.id)} onKeyDown={(e) => { if (e.key === 'Enter') onJump(m.replyTo!.id); }}>
-              <b>{m.replyTo.userId === meId ? 'You' : room.members.find((u) => u.id === m.replyTo!.userId)?.displayName ?? 'Someone'}</b>
+              <b>{m.replyTo.userId === meId ? 'You' : room.members.find((u) => u.id === m.replyTo!.userId)?.displayName ?? 'Someone'}: </b>
               <span>{m.replyTo.deleted ? 'This message was deleted' : <EmojiText text={quoteText} />}</span>
             </div>
           ) : null}
-          {!deleted ? m.attachments.map((a) => <div key={a.id} style={{ marginBottom: 2 }}><AttachmentView a={a} roomId={m.roomId} onOpen={(att, url) => onOpenMedia(url, att.filename)} /></div>) : null}
-          {body ? <div className={`text${!deleted && !text.locked && !text.failed && !m.attachments.length && isJumbo(body) ? ' jumbo' : ''}`}>{deleted || text.locked || text.failed ? body : <Linkified text={body} members={room.kind === 'group' ? room.members : []} meId={meId} />}</div> : null}
+          {!deleted ? m.attachments.map((a) => <div key={a.id} style={{ marginBottom: 2 }}><AttachmentView a={a} roomId={m.roomId} onOpen={(att) => onOpenMedia(att.id)} /></div>) : null}
+          {body ? <div className={`text${!deleted && !text.locked && !text.failed && !m.attachments.length && isJumbo(body) ? ' jumbo' : ''}`}>{deleted || text.locked || text.failed ? body : <Formatted text={body} members={room.kind === 'group' ? room.members : NOBODY} meId={meId} />}</div> : null}
           {preview && (preview.title || preview.image) ? (
             <a className="link-card" href={preview.url} target="_blank" rel="noopener noreferrer nofollow">
               {preview.image ? <img src={preview.image} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}
               <div>{preview.siteName ? <small>{preview.siteName}</small> : null}<b>{preview.title}</b>{preview.description ? <span>{preview.description}</span> : null}</div>
             </a>
           ) : null}
-          <span className="meta">
+          {mine || (m.editedAt && !deleted) || mediaOnly ? <span className="meta">
             {m.editedAt && !deleted ? <span>edited</span> : null}
-            <span>{clock(m.createdAt)}</span>
+            {mine || mediaOnly ? <span>{clock(m.createdAt)}</span> : null}
             {mine && !deleted ? <Icon name={status === 'sending' ? 'clock' : status === 'read' ? 'doneAll' : 'check'} className={status === 'read' ? 'read' : undefined} /> : null}
-          </span>
+          </span> : null}
           <div style={{ clear: 'both' }} />
         </div>
         {!mine && quick ? <button type="button" className="quick-fwd" aria-label="Forward" title="Forward" onClick={() => onQuickForward(m)}><Icon name="forward" /></button> : null}
       </div>
       {counts.length > 0 && !deleted ? (
-        <div className={`reactions${mine ? ' mine' : ''}`} style={{ marginLeft: !mine && room.kind === 'group' ? 48 : undefined }}>
+        <div className={`reactions${mine ? ' mine' : ''}`}>
           {counts.map(([emoji, c]) => (
             <button key={emoji} type="button" className={`reaction${c.me ? ' me' : ''}`} aria-label={`${emoji} ${c.n}${c.me ? ', yours' : ''}`} onClick={() => onReact(m, emoji)}><Emoji emoji={emoji} />{c.n > 1 ? <small>{c.n}</small> : null}</button>
           ))}
@@ -239,9 +262,10 @@ const Bubble = memo(function Bubble({ m, room, meId, mine, first, last, showName
   );
 });
 
-export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; onBack: () => void; onClose: () => void; wide: boolean }) {
+export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { roomId: string; onBack: () => void; onClose: () => void; wide: boolean; active?: boolean }) {
   const store = useStore();
-  const { me, rooms, messages, pending, history, typing, e2ee, openRoom, send, sendFiles, events, replyTo, editing, activeCalls } = store;
+  const { me, rooms, messages, pending, history, typing, e2ee, openRoom, send, sendFiles, events, replyTo, activeCalls } = store;
+  const editing = store.editing?.roomId === roomId ? store.editing : null;
   const room = rooms.find((r) => r.id === roomId);
   const list = messages[roomId];
   const enterSends = usePrefs((s) => s.enterSends);
@@ -253,7 +277,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
   const [below, setBelow] = useState(false);
   // Scrolled up away from the newest message: a button takes you back down, as in the Android app.
   const [away, setAway] = useState(false);
-  const [menu, setMenu] = useState<Message | null>(null);
+  const [menu, setMenu] = useState<{ m: Message; x: number; y: number } | null>(null);
   const [fwd, setFwd] = useState<Message[] | null>(null);
   const [del, setDel] = useState<Message[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
@@ -264,10 +288,13 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [picked.length]);
-  const [viewer, setViewer] = useState<{ url: string; name: string } | null>(null);
+  const [viewer, setViewer] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
   const [attach, setAttach] = useState(false);
-  const [callMenu, setCallMenu] = useState(false);
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const [finding, setFinding] = useState<'search' | 'pins' | 'shared' | null>(null);
+  const closeMore = useCallback(() => setMore(null), []);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const [panel, setPanel] = useState(false);
   const nudgeButton = usePrefs((s) => s.nudgeButton);
   const nudgedAt = useStore((s) => s.nudgeAt[roomId] ?? 0);
@@ -286,20 +313,34 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
   const [caret, setCaret] = useState(0);
   const [mentionIdx, setMentionIdx] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
+  const [looking, setLooking] = useState<File[] | null>(null);
   const [recording, setRecording] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const docs = useRef<HTMLInputElement>(null);
+  const clip = useRef<HTMLButtonElement>(null);
+  const says = usePrefs((s) => s.says);
 
   useEffect(() => {
-    void openRoom(roomId);
+    openChats.add(roomId);
+    void useStore.getState().peekRoom(roomId);
     stick.current = true;
     setDraft(window.localStorage?.getItem(`${STORED}.draft.${roomId}`) ?? '');
     setFiles([]);
     setInfo(false);
-    return () => void openRoom(null);
+    return () => {
+      openChats.delete(roomId);
+      const st = useStore.getState();
+      if (st.editing?.roomId === roomId) st.setEditing(null);
+      if (st.activeRoomId === roomId) void openRoom(null);
+    };
   }, [roomId, openRoom]);
+  // In front, the chat counts as being read; behind another window it does not.
+  useEffect(() => {
+    if (active) void openRoom(roomId);
+    else if (useStore.getState().activeRoomId === roomId) void openRoom(null);
+  }, [active, roomId, openRoom]);
 
   // Drafts survive switching chats and reloads, as they do in the Android app.
   useEffect(() => {
@@ -383,6 +424,13 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
     }
   }, [pendingJump, jumpList, jumpHistory, roomId, jump]);
 
+  /** What the arrows of the viewer go through: the pictures and videos of the chat, or the documents if one of those was opened. */
+  const inViewer = (open: string): RoomMediaItem[] => {
+    const all = (list ?? []).flatMap((m) => (m.deletedAt ? [] : m.attachments.filter((a) => viewable(a) && !isSticker(a)).map((a) => ({ ...a, messageId: m.id, userId: m.userId, createdAt: m.createdAt }))));
+    const doc = (a: RoomMediaItem): boolean => ['image', 'video'].includes(kind(a));
+    const picked = all.find((a) => a.id === open);
+    return all.filter((a) => !picked || doc(a) === doc(picked));
+  };
   const meId = me!.id;
   // Read incoming messages aloud, in order: a message that lands mid-sentence waits its turn.
   const readAloud = usePrefs((s) => s.readAloud);
@@ -401,7 +449,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
       const dec = useStore.getState().text(m);
       if (dec.locked || !dec.text) continue;
       const name = m.user?.displayName ?? room?.members.find((u) => u.id === m.userId)?.displayName ?? 'Someone';
-      say(`${name} says: ${dec.text}`);
+      say(`${name} says: ${strip(dec.text)}`);
     }
   }, [messages, roomId, readAloud, meId, room]);
   useEffect(() => () => hush(), []);
@@ -429,13 +477,11 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
     if (!list || !room) return [];
     return list.map((m, i) => {
       const prev = list[i - 1];
-      const next = list[i + 1];
       const first = !prev || prev.userId !== m.userId || !sameDay(prev.createdAt, m.createdAt);
-      const last = !next || next.userId !== m.userId || !sameDay(next.createdAt, m.createdAt);
       const pend = pending[m.id];
       const read = !pend && reads.some((r) => r.userId !== meId && r.lastReadAt >= m.createdAt);
       const quote = m.replyTo ? decrypted({ roomId, body: m.replyTo.body }) : null;
-      return { m, first, last, newDay: !prev || !sameDay(prev.createdAt, m.createdAt), status: (pend ? pend.state : read ? 'read' : 'sent') as BubbleProps['status'], quoteText: quote ? (quote.locked ? 'Sealed message' : quote.text) : '' };
+      return { m, first, newDay: !prev || !sameDay(prev.createdAt, m.createdAt), status: (pend ? pend.state : read ? 'read' : 'sent') as BubbleProps['status'], quoteText: quote ? (quote.locked ? 'Sealed message' : oneLine(quote.text)) : '' };
     });
   }, [list, room, pending, reads, meId, decrypted, roomId]);
 
@@ -443,7 +489,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
 
   const title = roomTitle(room, meId);
   const typers = Object.entries(typing[roomId] ?? {}).filter(([uid, until]) => uid !== meId && until > Date.now()).map(([uid]) => room.members.find((u) => u.id === uid)?.displayName.split(' ')[0] ?? 'Someone');
-  const sub = typers.length ? `${typers.join(', ')} ${typers.length > 1 ? 'are' : 'is'} typing…` : room.kind === 'group' ? `${room.members.length} members` : isOnline(peer) ? 'Online' : 'Offline';
+  const sub = room.kind === 'group' ? `${room.members.length} members` : (peer?.statusMessage ?? '');
   const sealedBlocked = room.encrypted && !e2ee.key;
   // Typing @ in a group lists its members; the list closes when the @ is part of something else (an email) or the name is finished.
   const mention = room.kind === 'group' && !sealedBlocked ? mentionTrigger(draft, caret) : null;
@@ -488,7 +534,11 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
 
   function addFiles(list: FileList | File[] | null): void {
     const picked = Array.from(list ?? []);
-    if (picked.length) setFiles((f) => [...f, ...picked].slice(0, 10));
+    // Pictures and videos are looked at before they go; other files wait above the message box.
+    const seen = picked.filter(isViewable);
+    const rest = picked.filter((f) => !isViewable(f));
+    if (seen.length && !editing) setLooking(seen.slice(0, 10));
+    if (rest.length) setFiles((f) => [...f, ...rest].slice(0, 10));
   }
 
   /** Move one attachment earlier or later: the picker decides the order we receive, this decides the order we send. */
@@ -522,15 +572,18 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
     const a = m.attachments.find((x) => isSticker(x) || /gif/i.test(x.mime) || /\.gif$/i.test(x.filename));
     if (!a) return;
     try {
-      await addFav(isSticker(a) ? 'sticker' : 'gif', await attachmentBlob(a, m.roomId, e2ee.key));
+      const blob = await attachmentBlob(a, m.roomId, e2ee.key);
+      if (isSticker(a)) await keepSticker(a.filename, blob);
+      else await addFav('gif', blob);
       store.showToast(isSticker(a) ? 'Sticker saved' : 'GIF saved');
     } catch (e) {
       store.showToast(e instanceof Error ? e.message : 'Could not save that.');
     }
   }
 
-  const mineMsg = menu?.userId === meId;
-  const savable = !!menu && !menu.deletedAt && menu.attachments.some((x) => isSticker(x) || /gif/i.test(x.mime) || /\.gif$/i.test(x.filename));
+  const chosen = menu?.m ?? null;
+  const mineMsg = chosen?.userId === meId;
+  const savable = !!chosen && !chosen.deletedAt && chosen.attachments.some((x) => isSticker(x) || /gif/i.test(x.mime) || /\.gif$/i.test(x.filename));
 
   return (
     <div className={`chat${shaking ? ' shake' : ''}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
@@ -548,46 +601,51 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
           onEdit={(x) => { store.setEditing(x); setDraft(decrypted(x).text); setPicked([]); window.setTimeout(() => { const el = input.current; if (el) { el.focus(); grow(el); } }, 50); }}
         />
       ) : null}
+      {wide && !picked.length ? (
+        <nav className="chat-bar" aria-label="Chat">
+          <button type="button" onClick={() => void startCall(roomId, true)}>Call</button>
+          <button type="button" onClick={() => setFinding('shared')}>Shared</button>
+          <button type="button" onClick={() => setFinding('pins')}>Pins</button>
+          <button type="button" onClick={() => setFinding('search')}>Search</button>
+          {room.kind === 'group' ? <button type="button" onClick={() => setInfo(true)}>Invite</button> : null}
+          <button type="button" aria-label="More" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.bottom + 4 }); }}>»</button>
+        </nav>
+      ) : null}
       <header className={`chat-header${picked.length > 0 ? ' behind' : ''}`}>
-        {!wide ? <IconButton icon="back" label="Back to chats" onClick={onBack} /> : null}
+        {!wide ? <button type="button" className="chat-back" aria-label="Back to chats" onClick={onBack}>‹</button> : null}
         <button type="button" className="who" onClick={() => setInfo(true)} aria-label={`${title}, details`}>
-          <Avatar user={peer} name={title} src={room.kind === 'group' ? room.avatar : undefined} color={room.kind === 'group' ? '#6b8e23' : undefined} size={40} dot />
+          <Avatar user={peer} name={title} src={room.kind === 'group' ? room.avatar : undefined} size={wide ? 64 : 58} presence={roomPresence(room, meId)} />
           <span style={{ minWidth: 0 }}>
-            <span className="title">{title}{room.encrypted ? <Icon name="lock" className="lock-ico" /> : null}</span>
-            <span className={`sub${typers.length ? ' typing' : ''}`} aria-live="polite">{sub}</span>
+            <span className="title">{title}{peer ? <small> ({STATUS_WORDS[presenceOf(peer)]})</small> : null}</span>
+            {sub ? <span className="sub" aria-live="polite">{sub}</span> : null}
+            {room.encrypted ? <span className="sub"><Icon name="lock" className="lock-ico" /> End-to-end encrypted</span> : null}
           </span>
         </button>
-        {nudgeButton ? <button type="button" className="icon-btn" style={{ color: 'var(--primary)' }} aria-label="Nudge" title="Nudge" onClick={() => store.sendNudge(roomId)}><Icon name="wave" /></button> : null}
-        <IconButton icon="phone" label="Call" onClick={() => setCallMenu(true)} />
-        <IconButton icon="more" label="More" onClick={() => setInfo(true)} />
+        {!wide ? <span className="chat-words"><button type="button" onClick={() => void startCall(roomId, true)}>Call</button> · <button type="button" aria-label="More" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right, y: r.bottom + 4 }); }}>More</button></span> : null}
       </header>
+      {finding === 'search' ? <ChatSearch room={room} onJump={(id) => store.setJump({ roomId, id })} onClose={() => setFinding(null)} /> : null}
 
       {call && !call.ringing ? (
-        <button type="button" className="banner" style={{ margin: 0, borderRadius: 0 }} onClick={() => void startCall(roomId, true, true)}>
-          <Icon name="phone" /><span className="grow">A call is going on. Tap to join.</span>
+        <button type="button" className="call-strip" onClick={() => void startCall(roomId, true, true)}>
+          <Icon name="video" /><span className="grow">Call in progress</span><b>Join</b>
         </button>
       ) : null}
-      {room.pinned && room.pinned.length > 0 ? (
-        <button type="button" className="banner warn" style={{ margin: 0, borderRadius: 0, textAlign: 'left' }} onClick={() => jump(room.pinned![0]!.id)}>
-          <Icon name="pin" /><span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{(() => { const p = decrypted(room.pinned![0]!); return p.locked ? 'Pinned message' : p.text || 'Pinned message'; })()}</span>
-        </button>
-      ) : null}
+      <PinBar room={room} onShow={(id) => store.setJump({ roomId, id })} />
 
       <div className="messages scroll" ref={scroller} onScroll={onScroll} onLoadCapture={() => { if (stick.current) toBottom(); }} role="log" aria-live="off" aria-label={`Messages with ${title}`}>
         {history[roomId] === 'loading' ? <div className="older">Loading…</div> : null}
-        {history[roomId] === 'more' ? <div className="older">Scroll up for older messages</div> : null}
         {notices.before.map((e) => <div key={e.id} className="event">{e.text}</div>)}
-        {rows.map(({ m, first, last, newDay, status, quoteText }, rowIndex) => (
+        {rows.map(({ m, first, newDay, status, quoteText }, rowIndex) => (
           <div key={m.id}>
             {newDay ? <div className="day"><span>{dayLabel(m.createdAt)}</span></div> : null}
-            <Bubble m={m} room={room} meId={meId} mine={m.userId === meId} first={first} last={last} showName={room.kind === 'group' && first} text={decrypted(m)} quoteText={quoteText} status={status}
+            <Bubble m={m} room={room} meId={meId} mine={m.userId === meId} first={first} says={first && (room.kind === 'group' || says) ? (m.userId === meId ? 'You say:' : `${m.user?.displayName ?? 'Someone'} says:`) : ''} text={decrypted(m)} quoteText={quoteText} status={status}
               selected={picked.includes(m.id)} selecting={picked.length > 0} onPick={(x) => setPicked((p) => (p.includes(x.id) ? p : [...p, x.id]))} onToggle={(x) => setPicked((p) => (p.includes(x.id) ? p.filter((i) => i !== x.id) : [...p, x.id]))}
               onReply={(x) => { store.setReply(roomId, x); input.current?.focus(); }} onQuickForward={(x) => setFwd([x])}
-              onMenu={setMenu} onOpenMedia={(url, name) => setViewer({ url, name })} onJump={jump} onRetry={(x) => void store.retry(roomId, x.id)} onDiscard={(x) => store.discard(roomId, x.id)} onReact={(x, e) => void store.react(x, e)} />
+              onMenu={(x, px, py) => setMenu({ m: x, x: px, y: py })} onOpenMedia={setViewer} onJump={jump} onRetry={(x) => void store.retry(roomId, x.id)} onDiscard={(x) => store.discard(roomId, x.id)} onReact={(x, e) => void store.react(x, e)} />
             {(notices.after.get(rowIndex) ?? []).map((e) => <div key={e.id} className="event">{e.text}</div>)}
           </div>
         ))}
-        {rows.length === 0 && history[roomId] !== 'loading' ? <div className="empty-main" style={{ padding: 40 }}>No messages yet. Say hello.</div> : null}
+        {rows.length === 0 && history[roomId] !== 'loading' ? <div className="empty">No messages yet.</div> : null}
         {below || away ? (
           <div className="new-below-wrap">
             {below
@@ -597,6 +655,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
         ) : null}
       </div>
 
+      {typers.length ? <div className="typing-line" aria-live="polite">{typers.join(', ')} {typers.length > 1 ? 'are' : 'is'} typing…</div> : null}
       {sealedBlocked ? <EncryptionBanner /> : null}
 
       <div className="composer-wrap">
@@ -610,10 +669,10 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
           </div>
         ) : null}
         {reply ? (
-          <div className="reply-bar"><div className="grow"><b>{reply.userId === meId ? 'You' : room.members.find((u) => u.id === reply.userId)?.displayName}</b><span>{(() => { const t = decrypted(reply); return t.locked ? 'Sealed message' : t.text || 'Attachment'; })()}</span></div><IconButton icon="close" label="Cancel reply" onClick={() => store.setReply(roomId, null)} /></div>
+          <div className="reply-bar"><div className="grow"><b>{reply.userId === meId ? 'You' : room.members.find((u) => u.id === reply.userId)?.displayName}</b><span>{(() => { const t = decrypted(reply); return t.locked ? 'Sealed message' : oneLine(t.text) || 'Attachment'; })()}</span></div><IconButton icon="close" label="Cancel reply" onClick={() => store.setReply(roomId, null)} /></div>
         ) : null}
         {editing ? (
-          <div className="reply-bar"><div className="grow"><b>Editing</b><span>{decrypted(editing).text}</span></div><IconButton icon="close" label="Cancel editing" onClick={() => { store.setEditing(null); setDraft(''); }} /></div>
+          <div className="reply-bar"><div className="grow"><b>Editing</b><span>{oneLine(decrypted(editing).text)}</span></div><IconButton icon="close" label="Cancel editing" onClick={() => { store.setEditing(null); setDraft(''); }} /></div>
         ) : null}
         {files.length > 0 ? (
           <div className="chip-list" aria-label="Attachments to send">
@@ -660,52 +719,66 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
                     if (e.key === 'Enter' && !e.nativeEvent.isComposing && ((enterSends && !e.shiftKey) || e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit().then(() => { const el = input.current; if (el) grow(el); }); }
                     if (e.key === 'Escape' && editing) { store.setEditing(null); setDraft(''); }
                   }}
-                  onPaste={(e) => { const pf = Array.from(e.clipboardData.files); if (pf.length) { e.preventDefault(); addFiles(pf); } }}
+                  onPaste={(e) => {
+                    const pf = Array.from(e.clipboardData.files);
+                    const html = e.clipboardData.getData('text/html');
+                    // Office apps put a picture of the copied text beside the text: the words win.
+                    if (pf.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); addFiles(pf); return; }
+                    const formatted = html ? fromHtml(html) : null;
+                    // execCommand keeps the browser's own undo working.
+                    if (formatted) { e.preventDefault(); if (!document.execCommand('insertText', false, formatted)) insertEmoji(formatted); }
+                  }}
                 />
-                <IconButton icon="attach" label="Attach" onClick={() => setAttach(true)} disabled={sealedBlocked} />
-              </div>
+                <button ref={clip} type="button" className="icon-btn" aria-label="Attach" title="Attach" aria-haspopup="menu" disabled={sealedBlocked} onClick={() => setAttach(true)}><Icon name="attach" /></button>
+                {nudgeButton ? <button type="button" className="icon-btn nudge" aria-label="Nudge" title="Nudge" onClick={() => store.sendNudge(roomId)}><NudgeIcon /></button> : null}
               {canSend ? <IconButton icon="send" label={editing ? 'Save' : 'Send'} className="send" onClick={() => { void submit().then(() => { const el = input.current; if (el) grow(el); }); }} /> : <IconButton icon="mic" label="Record a voice message" className="send" onClick={() => setRecording(true)} disabled={sealedBlocked} />}
+              </div>
             </>
           )}
         </div>
         {panel && !sealedBlocked ? (
-          <MediaPanel onEmoji={insertEmoji} onSend={(file) => { setPanel(false); stick.current = true; void sendFiles(roomId, [file]); }} onClose={() => { setPanel(false); input.current?.focus(); }} />
+          <MediaPanel onEmoji={insertEmoji} onSticker={(x) => { setPanel(false); stick.current = true; sendSticker(roomId, x).catch((e: Error) => store.showToast(e.message)); }} onSend={(file) => { setPanel(false); stick.current = true; void sendFiles(roomId, [file]); }} onClose={() => { setPanel(false); input.current?.focus(); }} />
         ) : null}
         <input ref={picker} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
         <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
         <input ref={docs} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       </div>
 
-      {callMenu ? (
-        <Sheet onClose={() => setCallMenu(false)}>
-          <MenuItem icon="phone" label="Voice call" onClick={() => { setCallMenu(false); void startCall(roomId, false); }} />
-          <MenuItem icon="video" label="Video call" onClick={() => { setCallMenu(false); void startCall(roomId, true); }} />
-        </Sheet>
+      {attach ? (() => {
+        const r = clip.current?.getBoundingClientRect();
+        return (
+          <Pop x={r?.left ?? 20} y={(r?.top ?? 200) - 150} onClose={() => setAttach(false)}>
+            <MenuItem icon="photo" label="Photo or video" onClick={() => picker.current?.click()} />
+            {!wide ? <MenuItem icon="camera" label="Camera" onClick={() => camera.current?.click()} /> : null}
+            <MenuItem icon="file" label="File" onClick={() => docs.current?.click()} />
+            {!nudgeButton ? <MenuItem label="Nudge" onClick={() => store.sendNudge(roomId)}><NudgeIcon /></MenuItem> : null}
+          </Pop>
+        );
+      })() : null}
+      {more ? (
+        <Pop {...more} onClose={closeMore}>
+          {!wide ? <><MenuItem label="Shared" onClick={() => setFinding('shared')} /><MenuItem label="Pins" onClick={() => setFinding('pins')} /><MenuItem label="Search" onClick={() => setFinding('search')} /></> : null}
+          <MenuItem label="Details" onClick={() => setInfo(true)} />
+          <MenuItem label={isMuted(room.mutedUntil) ? 'Unmute' : 'Mute'} onClick={() => void store.setMuted(roomId, isMuted(room.mutedUntil) ? null : -1).catch((e: Error) => store.showToast(e.message))} />
+          <MenuItem label="Archive" onClick={() => void store.archiveRoom(roomId, true).then(onClose).catch((e: Error) => store.showToast(e.message))} />
+        </Pop>
       ) : null}
 
-      {attach ? (
-        <Sheet onClose={() => setAttach(false)}>
-          <MenuItem icon="photo" label="Photo or video" onClick={() => { setAttach(false); picker.current?.click(); }} />
-          <MenuItem icon="camera" label={isIOS() ? 'Take a photo' : 'Camera'} onClick={() => { setAttach(false); camera.current?.click(); }} />
-          <MenuItem icon="file" label="File" onClick={() => { setAttach(false); docs.current?.click(); }} />
-          {!nudgeButton ? <MenuItem icon="wave" label="Nudge" onClick={() => { setAttach(false); store.sendNudge(roomId); }} /> : null}
-        </Sheet>
+      {menu && chosen && !chosen.deletedAt ? (
+        <Pop x={menu.x} y={menu.y} onClose={closeMenu}>
+          <div className="react-bar">{quickReactions().slice(0, 6).map((e) => <button key={e} type="button" aria-label={`React ${e}`} onClick={() => void store.react(chosen, e)}><Emoji emoji={e} size={24} /></button>)}<button type="button" aria-label="More reactions" onClick={() => setMoreReact(chosen)}><Icon name="add" /></button></div>
+          <MenuItem icon="reply" label="Reply" onClick={() => { store.setReply(roomId, chosen); input.current?.focus(); }} />
+          {decrypted(chosen).text ? <MenuItem icon="copy" label="Copy" onClick={() => void navigator.clipboard?.writeText(decrypted(chosen).text).then(() => store.showToast('Copied')).catch(() => undefined)} /> : null}
+          {savable ? <MenuItem icon="photo" label="Save to favourites" onClick={() => void saveFavourite(chosen)} /> : null}
+          <MenuItem icon="forward" label="Forward" onClick={() => setFwd([chosen])} />
+          <MenuItem icon="pin" label={room.pinned?.some((p) => p.id === chosen.id) ? 'Unpin' : 'Pin'} onClick={() => void store.pin(chosen)} />
+          <MenuItem icon="check" label="Select" onClick={() => setPicked([chosen.id])} />
+          {mineMsg && !chosen.attachments.length ? <MenuItem icon="edit" label="Edit" onClick={() => { store.setEditing(chosen); setDraft(decrypted(chosen).text); window.setTimeout(() => { const el = input.current; if (el) { el.focus(); grow(el); } }, 50); }} /> : null}
+          {mineMsg ? <MenuItem icon="trash" label="Delete" danger onClick={() => setDel([chosen])} /> : null}
+        </Pop>
       ) : null}
-
-      {menu ? (
-        <Sheet onClose={() => setMenu(null)}>
-          {!menu.deletedAt ? (
-            <div className="react-bar">{quickReactions().map((e) => <button key={e} type="button" aria-label={`React ${e}`} onClick={() => { void store.react(menu, e); setMenu(null); }}><Emoji emoji={e} size={30} /></button>)}<button type="button" aria-label="More reactions" onClick={() => { setMoreReact(menu); setMenu(null); }}><Icon name="add" /></button></div>
-          ) : null}
-          {!menu.deletedAt ? <MenuItem icon="reply" label="Reply" onClick={() => { store.setReply(roomId, menu); setMenu(null); input.current?.focus(); }} /> : null}
-          {!menu.deletedAt && decrypted(menu).text ? <MenuItem icon="copy" label="Copy" onClick={() => { void navigator.clipboard?.writeText(decrypted(menu).text).then(() => store.showToast('Copied')).catch(() => undefined); setMenu(null); }} /> : null}
-          {savable ? <MenuItem icon="photo" label="Save to favourites" onClick={() => { void saveFavourite(menu); setMenu(null); }} /> : null}
-          {!menu.deletedAt ? <MenuItem icon="forward" label="Forward" onClick={() => { setFwd([menu]); setMenu(null); }} /> : null}
-          {!menu.deletedAt ? <MenuItem icon="pin" label="Pin or unpin" onClick={() => { void store.pin(menu); setMenu(null); }} /> : null}
-          {mineMsg && !menu.deletedAt && !menu.attachments.length ? <MenuItem icon="edit" label="Edit" onClick={() => { store.setEditing(menu); setDraft(decrypted(menu).text); setMenu(null); window.setTimeout(() => { const el = input.current; if (el) { el.focus(); grow(el); } }, 50); }} /> : null}
-          {mineMsg && !menu.deletedAt ? <MenuItem icon="trash" label="Delete" danger onClick={() => { setDel([menu]); setMenu(null); }} /> : null}
-        </Sheet>
-      ) : null}
+      {finding === 'pins' ? <ChatPins room={room} onShow={(id) => { setFinding(null); store.setJump({ roomId, id }); }} onClose={() => setFinding(null)} /> : null}
+      {finding === 'shared' ? <SharedMedia roomId={roomId} onClose={() => setFinding(null)} onShow={(id) => { setFinding(null); store.setJump({ roomId, id }); }} /> : null}
       {moreReact ? (
         <Sheet title="React" onClose={() => setMoreReact(null)}>
           <div className="react-more"><EmojiPicker onPick={(e) => { void store.react(moreReact, e); setMoreReact(null); }} /></div>
@@ -713,14 +786,11 @@ export function ChatScreen({ roomId, onBack, onClose, wide }: { roomId: string; 
       ) : null}
       {fwd ? <ForwardTo messages={fwd} onClose={() => { setFwd(null); setPicked([]); }} /> : null}
       {del ? <Confirm title={del.length > 1 ? `Delete ${del.length} messages?` : 'Delete this message?'} text="They disappear for everyone in the chat." yes="Delete" danger onYes={() => { for (const d of del) void store.remove(d); setPicked([]); }} onClose={() => setDel(null)} /> : null}
-      {viewer ? <Viewer url={viewer.url} name={viewer.name} onClose={() => setViewer(null)} /> : null}
-      {info ? <RoomInfo room={room} onClose={() => setInfo(false)} onLeft={onClose} /> : null}
+      {looking ? <SendScreen first={looking} caption={draft} onClose={(words) => { setLooking(null); setDraft(words); }} onSend={(out, words, quality) => { setLooking(null); setDraft(''); stick.current = true; void sendFiles(roomId, out, words, quality); }} /> : null}
+      {viewer ? <MediaViewer roomId={roomId} items={inViewer(viewer)} start={viewer} onClose={() => setViewer(null)} onShow={(id) => { setViewer(null); jump(id); }} /> : null}
+      {info ? <RoomInfo room={room} onClose={() => setInfo(false)} onLeft={onClose} onShared={() => { setInfo(false); setFinding('shared'); }} /> : null}
     </div>
   );
-}
-
-function MenuItem({ icon, label, onClick, danger }: { icon: IconName; label: string; onClick: () => void; danger?: boolean }) {
-  return <button type="button" className={`menu-item${danger ? ' danger' : ''}`} onClick={onClick}><Icon name={icon} />{label}</button>;
 }
 
 /** The bar that replaces the chat's title while messages are picked: what can be done with them. */

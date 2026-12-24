@@ -2,42 +2,34 @@
 
 Hearth Live Messenger in the browser. It talks to a Hearth server and installs as a PWA. You sign in with your Hearth account. The Android app is not needed.
 
-Live at https://ember.cdsrv.com.
+Live at https://hearth.cdsrv.com.
 
 ![Chats on desktop](docs/screenshots/desktop-chat.png)
 
 ## Features
 
-| Area | Status |
+| Area | What it does |
 |---|---|
-| Sign in, two-step code, sign out | Done |
-| Chat list, search, archive | Done |
-| Messages: reply, edit, delete, forward, pin, reactions, pick several, swipe to reply | Done |
-| Search chats and message text | Done |
-| Nudges | Done |
-| HD or Standard photos, choose sounds and ringtone, pick call devices | Done |
-| Link previews (not in encrypted chats) | Done |
-| Photos, files, captions, voice notes | Done |
-| Emoji: the Apple set Hearth uses, a picker with search, large single emoji | Done |
-| Stickers: favourites, made from any picture, Signal packs, animated emoji, Giphy | Done |
-| GIFs: favourites, Reactions, Wikimedia, Giphy, Imgur (own keys in Settings) | Done |
-| End-to-end encrypted chats | Done |
-| Groups: members, rename, leave | Done |
-| People: requests, friend codes, blocked | Done |
-| Calls: lobby, ring, video, screen share, fit or fill per tile, minimize to a small window | Done |
-| Low battery warnings in calls (20, 15, 10, 5%) | Done where the browser has a battery API |
-| Self mirror (default on) and front camera flip for others | Done |
-| Push notifications | Done, installed app only on iOS |
-| Crash reports to the Hearth server | Done |
-| Light, dark, black and system theme, accent colours, chat wallpapers | Done |
-| Update prompt | Done |
+| Account | Sign in with a status, two-step code, username, password, invites |
+| Chats | List, search, archive, mute, groups, contacts, friend codes, blocked people |
+| Messages | Formatting, reply, edit, delete, forward, pin, reactions, mentions, pick several, swipe to reply, read aloud |
+| Pictures and files | Photo editor, video trimming, HD or Standard, voice messages, everything shared in a chat with a viewer (photos, videos, PDFs, text) |
+| Emoji, GIFs, stickers | Noto emoji, GIF search through the server, sticker packs and favourites of the account, Signal packs |
+| Nudges | Counted, with a button in the chat |
+| Encryption | End-to-end encrypted chats, and the account's backup shared with the other apps |
+| Calls | Video, screen sharing, background blur or removal, focus or grid, low battery notes, a small window |
+| Look | Light, dark, black, accent colours, wallpapers, comfortable or compact |
+| Notifications | Push, with or without the message text. On iOS only in the installed app |
+
+What a browser can't do: start with the computer, sit in the tray, or save backups to a folder, FTP or cloud drive.
 
 ## Layout
 
-Two panes from 900 px wide. One pane with a bottom bar below that.
+On a computer each chat is a window inside the page, next to the chat list. Below 900 px there is one screen at a time.
 
-![iPhone](docs/screenshots/iphone-list.png)
-![iPad](docs/screenshots/ipad-chat.png)
+![Phone](docs/screenshots/phone-list.png)
+![A chat on a phone](docs/screenshots/phone-chat.png)
+![Dark](docs/screenshots/desktop-dark.png)
 
 ## iOS notes
 
@@ -62,21 +54,16 @@ npm test
 npm run e2e
 ```
 
-`npm run e2e` runs iPhone, iPad and desktop WebKit against a local server.
+`npm run e2e` runs iPhone, iPad and desktop WebKit against a local server. With `HEARTH_CHROMIUM=/path/to/chromium` it runs in that Chromium as a phone and a computer.
 
 ## Deploy
 
 See [DEPLOY.md](DEPLOY.md).
 
-## Tracker
+## Licences
 
-- [x] Core chat
-- [x] Encryption
-- [x] Calls
-- [x] PWA, push, updates
-- [x] WebKit smoke tests
-- [x] Emoji, stickers, GIFs
-- [x] Signal sticker packs
-- [ ] Check on a real iPhone
-- [ ] Check front camera flip on a Samsung browser
-- [ ] Check peer battery warnings with a second device
+* Emoji pictures: Noto Emoji by Google, Apache 2.0 / SIL OFL 1.1.
+* `public/background/person.wasm`: built by `tools/background-wasm` from the desktop app's background code, with the MediaPipe selfie segmentation model by Google, Apache 2.0.
+* PDF viewer: PDF.js by Mozilla, Apache 2.0.
+* Video trimming: Mediabunny, MPL 2.0.
+* Calls: LiveKit client, Apache 2.0.

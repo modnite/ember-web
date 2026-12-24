@@ -84,6 +84,8 @@ export interface Room {
   archived?: boolean;
   reads?: RoomRead[];
   pinned?: Message[];
+  /** Pins whose banner I closed. */
+  pinsClosed?: string[];
 }
 
 export interface Contacts {

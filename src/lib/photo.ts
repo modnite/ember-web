@@ -28,7 +28,7 @@ async function isExtendedWebp(file: Blob): Promise<boolean> {
 }
 
 /** Whether any pixel of the picture is see-through (checked on a small copy). */
-function hasAlpha(bmp: ImageBitmap): boolean {
+export function hasAlpha(bmp: ImageBitmap): boolean {
   const c = document.createElement('canvas');
   c.width = 48;
   c.height = 48;

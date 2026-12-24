@@ -1,11 +1,12 @@
 import { STORED } from './storedNames';
 import {
   ExternalE2EEKeyProvider, ParticipantEvent, RemoteParticipant, Room, RoomEvent, Track,
-  type LocalVideoTrack, type Participant, type RoomOptions, type VideoTrack,
+  type LocalVideoTrack, type Participant, type RoomOptions, type VideoCaptureOptions, type VideoTrack,
 } from 'livekit-client';
 import { create } from 'zustand';
 import { api } from './api';
 import { mediaKeyFromGroup } from './crypto';
+import { RoomFilter, canChangeBackground, type Background } from './background';
 import { installFrontFlip } from './frontCameraFlip';
 import { realtime } from './realtime';
 import { playSound } from './sounds';
@@ -47,15 +48,13 @@ interface CallState {
   people: CallPerson[];
   lowBattery: number | null;
   peerBattery: Record<string, { name: string; level: number }>;
-  /** Pictures fill their tile (cropped) or fit inside it (whole picture, bars around). */
-  fit: boolean;
   /** The call shrinks to a small window so the rest of the app can be used. */
   minimized: boolean;
 }
 
 export const useCall = create<CallState>(() => ({
   phase: 'idle', roomId: null, joining: false, video: false, micOn: true, camOn: false, facing: 'user', canFlip: false, sharing: false, shareQuality: null,
-  error: null, startedAt: 0, people: [], lowBattery: null, peerBattery: {}, fit: true, minimized: false,
+  error: null, startedAt: 0, people: [], lowBattery: null, peerBattery: {}, minimized: false,
 }));
 
 const set = useCall.setState;
@@ -90,7 +89,7 @@ export function startCall(roomId: string, video: boolean, joining = false): Prom
     return Promise.resolve();
   }
   // A video call starts with the camera on; joining or answering starts the way the camera was left last time.
-  set({ phase: 'lobby', roomId, joining, video, micOn: true, camOn: video || rememberedCamera(), facing: 'user', error: null, people: [], lowBattery: null, peerBattery: {}, sharing: false, minimized: false, fit: true });
+  set({ phase: 'lobby', roomId, joining, video, micOn: true, camOn: video || rememberedCamera(), facing: 'user', error: null, people: [], lowBattery: null, peerBattery: {}, sharing: false, minimized: false });
   return Promise.resolve();
 }
 
@@ -264,7 +263,7 @@ export async function connectCall(): Promise<void> {
           else rest[p.identity] = { name: personOf(p, false).name, level: m.level };
           return { peerBattery: rest };
         });
-        if (!m.charging && m.level <= 20) navigator.vibrate?.([200, 100, 200]);
+        if (!m.charging && m.level <= 20 && usePrefs.getState().lowBatteryNotes) navigator.vibrate?.([200, 100, 200]);
       } catch {
         /* not a battery message */
       }
@@ -285,7 +284,7 @@ export async function connectCall(): Promise<void> {
     set({ phase: 'connected', startedAt: Date.now() });
     await Promise.allSettled([
       reassertMic(r, s.micOn),
-      s.camOn ? r.localParticipant.setCameraEnabled(true, usePrefs.getState().camId ? { deviceId: usePrefs.getState().camId } : { facingMode: s.facing }) : Promise.resolve(),
+      s.camOn ? r.localParticipant.setCameraEnabled(true, cameraOptions()).catch(cameraRefused) : Promise.resolve(),
     ]);
     if (attempt !== generation) return;
     const speaker = usePrefs.getState().speakerId;
@@ -321,7 +320,6 @@ export async function leaveCall(playEnd = true): Promise<void> {
   if (playEnd) playSound('end');
 }
 
-export const setFit = (fit: boolean): void => set({ fit });
 export const setMinimized = (minimized: boolean): void => set({ minimized });
 
 export function dismissError(): void {
@@ -334,11 +332,67 @@ export async function toggleMic(): Promise<void> {
   refresh();
 }
 
+/** The camera as it is to be opened. A background goes on before anything is sent, so the room is never seen. */
+function cameraOptions(): VideoCaptureOptions {
+  const p = usePrefs.getState();
+  const from = p.camId ? { deviceId: p.camId } : { facingMode: useCall.getState().facing };
+  return p.background !== 'off' && canChangeBackground() ? { ...from, processor: new RoomFilter(backgroundFailed) } : from;
+}
+
+const NO_BACKGROUND = "Your background could not be made, so your camera is off.";
+let offForBackground = false;
+
+function cameraRefused(e: Error): void {
+  const say = /background/i.test(e.message);
+  if (say) offForBackground = true;
+  useStore.getState().showToast(say ? NO_BACKGROUND : e.name === 'NotAllowedError' ? 'Allow the camera to be seen in the call.' : e.message);
+}
+
+function backgroundFailed(): void {
+  offForBackground = true;
+  useStore.getState().showToast(NO_BACKGROUND);
+  void dropCamera().then(refresh);
+}
+
+/** Take the camera out of the call altogether; the next time it opens with the choices made by then. */
+async function dropCamera(): Promise<void> {
+  const track = room?.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+  if (room && track) await room.localParticipant.unpublishTrack(track, true).catch(() => undefined);
+}
+
+/** Your room, your room blurred, or one plain colour. */
+export async function setBackground(background: Background): Promise<void> {
+  const was = usePrefs.getState().background;
+  usePrefs.getState().set({ background });
+  if (!room || was === background || (was !== 'off' && background !== 'off')) return;
+  const pub = room.localParticipant.getTrackPublication(Track.Source.Camera);
+  const track = pub?.track as LocalVideoTrack | undefined;
+  try {
+    if (track && pub?.isMuted === false) {
+      if (background === 'off') await track.stopProcessor();
+      else await track.setProcessor(new RoomFilter(backgroundFailed));
+    } else {
+      await dropCamera();
+      if (background === 'off' && offForBackground) await room.localParticipant.setCameraEnabled(true, cameraOptions());
+    }
+    if (background === 'off') offForBackground = false;
+  } catch {
+    if (background !== 'off') backgroundFailed();
+  }
+  refresh();
+}
+
+/** Another microphone, camera or speaker, also in the middle of a call. */
+export async function chooseDevice(kind: MediaDeviceKind, id: string): Promise<void> {
+  usePrefs.getState().set(kind === 'audioinput' ? { micId: id } : kind === 'videoinput' ? { camId: id } : { speakerId: id });
+  await room?.switchActiveDevice(kind, id || 'default').catch((e: Error) => useStore.getState().showToast(e.message));
+}
+
 export async function toggleCamera(): Promise<void> {
   if (!room) return;
   rememberCamera(room.localParticipant.getTrackPublication(Track.Source.Camera)?.isMuted !== false);
   const on = room.localParticipant.getTrackPublication(Track.Source.Camera)?.isMuted === false;
-  await room.localParticipant.setCameraEnabled(!on, { facingMode: useCall.getState().facing }).catch((e: Error) => useStore.getState().showToast(e.message));
+  await room.localParticipant.setCameraEnabled(!on, cameraOptions()).catch(cameraRefused);
   refresh();
 }
 
@@ -347,6 +401,7 @@ export async function flipCamera(): Promise<void> {
   const next = useCall.getState().facing === 'user' ? 'environment' : 'user';
   const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
   try {
+    usePrefs.getState().set({ camId: '' });
     if (track) await track.restartTrack({ facingMode: next });
     set({ facing: next });
   } catch (e) {
@@ -362,10 +417,10 @@ export async function flipCamera(): Promise<void> {
 export type ShareQuality = 'gaming' | 'everyday' | 'sharp';
 export interface ShareChoice { quality: ShareQuality; sound: boolean }
 
-export const SHARE_QUALITIES: Array<{ id: ShareQuality; label: string; note: string }> = [
-  { id: 'gaming', label: 'Gaming', note: '60 frames a second' },
-  { id: 'everyday', label: 'Everyday', note: '30 frames a second' },
-  { id: 'sharp', label: 'Sharp text', note: '15 frames a second' },
+export const SHARE_QUALITIES: Array<{ id: ShareQuality; label: string }> = [
+  { id: 'gaming', label: 'Gaming' },
+  { id: 'everyday', label: 'Everyday' },
+  { id: 'sharp', label: 'Sharp text' },
 ];
 
 const SHARE_SPEC = {
@@ -385,10 +440,13 @@ export function savedShareChoice(): ShareChoice {
   return { quality: 'everyday', sound: true };
 }
 
-/** Start sharing the screen the way chosen. The browser or the app asks which screen or window. */
-export async function startScreenShare(choice: ShareChoice): Promise<void> {
-  if (!room) return;
+export function saveShareChoice(choice: ShareChoice): void {
   try { localStorage.setItem(SHARE_KEY, JSON.stringify(choice)); } catch { /* the choice is not remembered */ }
+}
+
+/** Start sharing the screen the way chosen in the call settings. The browser asks which screen or window. */
+export async function startScreenShare(choice: ShareChoice = savedShareChoice()): Promise<void> {
+  if (!room) return;
   const spec = SHARE_SPEC[choice.quality];
   try {
     await room.localParticipant.setScreenShareEnabled(

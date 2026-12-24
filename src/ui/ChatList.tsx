@@ -1,14 +1,16 @@
+import { oneLine } from '../lib/formatting';
 import { EmojiText } from './EmojiText';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { searchMessages, snippet, type Hit } from '../lib/search';
-import { listTime, messagePreview, roomPeer, roomTitle } from '../lib/format';
+import { listTime, messagePreview, roomPeer, roomPresence, roomTitle } from '../lib/format';
 import { isMuted } from '../lib/mute';
 import { useStore } from '../lib/store';
 import type { Message, Room } from '../lib/types';
-import { Avatar, Confirm, Icon, IconButton, Sheet } from './kit';
+import { Avatar, Confirm, Icon, IconButton, MenuItem, Pop } from './kit';
+import { HomeHead, type Tab } from './Home';
 import { NewChat } from './NewChat';
 
-const Row = memo(function Row({ room, meId, selected, typing, preview, onOpen, onMenu }: { room: Room; meId: string; selected: boolean; typing: boolean; preview: string; onOpen: (id: string) => void; onMenu: (room: Room) => void }) {
+const Row = memo(function Row({ room, meId, selected, typing, calling, preview, onOpen, onMenu }: { room: Room; meId: string; selected: boolean; typing: boolean; calling: boolean; preview: string; onOpen: (id: string) => void; onMenu: (room: Room, x: number, y: number) => void }) {
   // A long press (touch) or a right click opens the chat's menu, where it can be archived, as in the Android app.
   const timer = useRef<number | null>(null);
   const longFired = useRef(false);
@@ -24,22 +26,23 @@ const Row = memo(function Row({ room, meId, selected, typing, preview, onOpen, o
       className="row"
       aria-selected={selected}
       onClick={() => { if (longFired.current) { longFired.current = false; return; } onOpen(room.id); }}
-      onContextMenu={(e) => { e.preventDefault(); cancel(); onMenu(room); }}
-      onPointerDown={(e) => { if (e.pointerType === 'mouse') return; longFired.current = false; cancel(); timer.current = window.setTimeout(() => { timer.current = null; longFired.current = true; navigator.vibrate?.(12); onMenu(room); }, 500); }}
+      onContextMenu={(e) => { e.preventDefault(); cancel(); onMenu(room, e.clientX, e.clientY); }}
+      onPointerDown={(e) => { if (e.pointerType === 'mouse') return; longFired.current = false; cancel(); const { clientX, clientY } = e; timer.current = window.setTimeout(() => { timer.current = null; longFired.current = true; navigator.vibrate?.(12); onMenu(room, clientX, clientY); }, 500); }}
       onPointerUp={cancel}
       onPointerLeave={cancel}
       onPointerCancel={cancel}
       onPointerMove={(e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) cancel(); }}
     >
-      <Avatar user={peer} name={roomTitle(room, meId)} src={room.kind === 'group' ? room.avatar : undefined} color={room.kind === 'group' ? '#6b8e23' : undefined} dot />
+      <Avatar user={peer} name={roomTitle(room, meId)} src={room.kind === 'group' ? room.avatar : undefined} presence={roomPresence(room, meId)} />
       <span className="main">
         <span className="line1">
-          <span className="name">{roomTitle(room, meId)}{room.encrypted ? ' ' : ''}{room.encrypted ? <Icon name="lock" className="lock-ico" /> : null}{muted ? <Icon name="volumeOff" className="lock-ico" /> : null}</span>
+          <span className="name">{roomTitle(room, meId)}</span>
+          {muted ? <Icon name="bellOff" className="lock-ico" /> : null}
           {last ? <span className={`time${unread ? ' unread' : ''}`}>{listTime(last.createdAt)}</span> : null}
         </span>
         <span className="line2">
-          <span className="preview" style={typing ? { color: 'var(--primary)' } : undefined}>
-            {typing ? 'typing…' : last ? <EmojiText text={`${mine ? 'You: ' : room.kind === 'group' && last.user ? `${last.user.displayName.split(' ')[0]}: ` : ''}${preview}`} /> : 'No messages yet'}
+          <span className="preview" style={typing ? { color: 'var(--h-typing)' } : calling ? { color: 'var(--h-online)' } : undefined}>
+            {typing ? 'typing…' : calling ? 'In a call' : last ? <EmojiText text={`${mine ? 'You: ' : room.kind === 'group' && last.user ? `${last.user.displayName.split(' ')[0]}: ` : ''}${preview}`} /> : 'No messages yet'}
           </span>
           {unread ? <span className="badge" aria-label={`${room.unread} unread`}>{room.unread > 99 ? '99+' : room.unread}</span> : null}
         </span>
@@ -48,40 +51,20 @@ const Row = memo(function Row({ room, meId, selected, typing, preview, onOpen, o
   );
 });
 
-export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string | null; onOpen: (id: string) => void; onOpenWindow?: (id: string) => void }) {
+export function ChatList({ activeId, onOpen, onTab }: { activeId: string | null; onOpen: (id: string) => void; onTab: (t: Tab) => void }) {
   const rooms = useStore((s) => s.rooms);
   const me = useStore((s) => s.me)!;
   const typing = useStore((s) => s.typing);
   const text = useStore((s) => s.text);
-  const connected = useStore((s) => s.connected);
   const [q, setQ] = useState('');
   const [archived, setArchived] = useState(false);
-  const [menuRoom, setMenuRoom] = useState<Room | null>(null);
-  // "Connecting" and "offline" are different situations and only one of them resolves itself: with no
-  // network there is nothing to wait for, so say so instead of spinning forever.
-  const [browserOnline, setBrowserOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
-  // "Connecting" is only honest for a moment. After three seconds of not being connected the app says
-  // so plainly, whether or not the browser admits the network is gone.
-  const [stuckOffline, setStuckOffline] = useState(false);
-  useEffect(() => {
-    if (connected) {
-      setStuckOffline(false);
-      return;
-    }
-    const t = window.setTimeout(() => setStuckOffline(true), 3000);
-    return () => window.clearTimeout(t);
-  }, [connected]);
-  useEffect(() => {
-    const on = () => setBrowserOnline(true);
-    const off = () => setBrowserOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);  const archiveRoom = useStore((s) => s.archiveRoom);
-  const setMuted = useStore((s) => s.setMuted);
+  const [menuRoom, setMenuRoom] = useState<{ room: Room; x: number; y: number } | null>(null);
+  const [gone, setGone] = useState<Room | null>(null);
+  const activeCalls = useStore((s) => s.activeCalls);
+  const onMenu = useCallback((room: Room, x: number, y: number) => setMenuRoom({ room, x, y }), []);
+  const closeMenu = useCallback(() => setMenuRoom(null), []);
+  const archiveRoom = useStore((s) => s.archiveRoom);
+  const { setMuted, deleteChat, leaveRoom } = useStore.getState();
   const showToast = useStore((s) => s.showToast);
   const [creating, setCreating] = useState(false);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -112,33 +95,28 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
 
   return (
     <>
-      <div className="topbar">
-        {archived ? <IconButton icon="back" label="Back" onClick={() => setArchived(false)} /> : null}
-        <h1>{archived ? 'Archived' : 'Hearth Live Messenger'}</h1>
-        {!connected ? <span className="time" aria-live="polite" style={{ fontSize: 12, color: 'var(--on-surface-variant)' }}>{!browserOnline || stuckOffline ? 'Offline.' : 'Connecting.'}</span> : null}
-      </div>
-      <div className="search">
-        <Icon name="search" />
-        <input type="search" placeholder="Search chats" aria-label="Search chats" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" autoComplete="off" />
-      </div>
+      <HomeHead tab="chats" onTab={onTab} onOpen={onOpen} search={
+        <div className="search">
+          <input type="search" placeholder="Search" aria-label="Search chats and messages" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" autoComplete="off" />
+        </div>
+      } />
+      {archived ? <div className="topbar" style={{ minHeight: 40, paddingTop: 2 }}><IconButton icon="back" label="Back to chats" onClick={() => setArchived(false)} /><h1>Archived</h1></div> : null}
       <div className="list-wrap">
         <div className="scroll" style={{ flex: 1, minHeight: 0, paddingBottom: 88 }} role="list">
           {list.map((r) => {
             const t = typing[r.id];
             const isTyping = !!t && Object.entries(t).some(([uid, until]) => uid !== me.id && until > now);
             const dec = r.lastMessage ? text(r.lastMessage) : null;
-            const body = dec ? (dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : dec.text) : '';
-            return <Row key={r.id} room={r} meId={me.id} selected={r.id === activeId} typing={isTyping} preview={messagePreview(r.lastMessage, body)} onOpen={onOpen} onMenu={setMenuRoom} />;
+            const body = dec ? (dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : oneLine(dec.text)) : '';
+            return <Row key={r.id} room={r} meId={me.id} selected={r.id === activeId} typing={isTyping} calling={!!activeCalls[r.id]} preview={messagePreview(r.lastMessage, body)} onOpen={onOpen} onMenu={onMenu} />;
           })}
           {!archived && archivedRooms.length > 0 ? (
-            <button type="button" className="row" style={{ minHeight: 56 }} onClick={() => setArchived(true)}>
-              <Icon name="archive" className="ico" />
-              <span className="main"><span className="name">Archived ({archivedRooms.length})</span></span>
-              {archivedUnread > 0 ? <span className="badge" style={{ background: 'var(--outline)' }}>{archivedUnread}</span> : null}
+            <button type="button" className="link" style={{ padding: '10px 16px', display: 'flex', gap: 8, alignItems: 'center' }} onClick={() => setArchived(true)}>
+              Archived ({archivedRooms.length}) ›{archivedUnread > 0 ? <span className="badge">{archivedUnread}</span> : null}
             </button>
           ) : null}
           {list.length === 0 && !(archivedRooms.length && !archived) && !(q.trim().length >= 2 && (hits.length > 0 || searching)) ? (
-            <div className="empty">{q ? 'No chats or messages match that.' : archived ? 'Nothing archived.' : 'No chats yet. Start one with the button below.'}</div>
+            <div className="empty">{q ? 'No chats or messages match that.' : archived ? 'Nothing archived.' : 'No chats yet.'}</div>
           ) : null}
           {!archived && q.trim().length >= 2 && (hits.length > 0 || searching) ? (
             <section aria-label="Messages">
@@ -163,22 +141,25 @@ export function ChatList({ activeId, onOpen, onOpenWindow }: { activeId: string 
         <button type="button" className="fab" aria-label="New chat" onClick={() => setCreating(true)}><Icon name="add" /></button>
       </div>
       {creating ? <NewChat onClose={() => setCreating(false)} onOpen={(id) => { setCreating(false); onOpen(id); }} /> : null}
-      {menuRoom && onOpenWindow ? (
-        // The desktop app adds a second choice: the chat in a window of its own.
-        <Sheet title={roomTitle(menuRoom, me.id)} onClose={() => setMenuRoom(null)}>
-          <button type="button" className="menu-item" onClick={() => { const r = menuRoom; setMenuRoom(null); onOpenWindow(r.id); }}><Icon name="chat" />Open in its own window</button>
-          <button type="button" className="menu-item" onClick={() => { const r = menuRoom; const muted = isMuted(r.mutedUntil); setMenuRoom(null); void setMuted(r.id, muted ? null : Date.now() + 8 * 60 * 60_000).catch((e: Error) => showToast(e.message || 'That did not work.')); }}><Icon name="volumeOff" />{isMuted(menuRoom.mutedUntil) ? 'Unmute' : 'Mute for 8 hours'}</button>
-          <button type="button" className="menu-item" onClick={() => { const r = menuRoom; setMenuRoom(null); void archiveRoom(r.id, !r.archived).catch((e: Error) => showToast(e.message || 'That did not work.')); }}><Icon name="archive" />{menuRoom.archived ? 'Unarchive' : 'Archive'}</button>
-        </Sheet>
-      ) : menuRoom ? (
-        <Confirm
-          title={roomTitle(menuRoom, me.id)}
-          text={menuRoom.archived ? 'Move this chat back to your chats.' : 'Archived chats leave your list and stay quiet. Their unread count is kept, and they stay archived when new messages arrive.'}
-          yes={menuRoom.archived ? 'Unarchive' : 'Archive'}
-          onYes={() => { const r = menuRoom; setMenuRoom(null); void archiveRoom(r.id, !r.archived).catch((e: Error) => showToast(e.message || 'That did not work.')); }}
-          onClose={() => setMenuRoom(null)}
-        />
-      ) : null}
+      {menuRoom ? (() => {
+        const { room: r, x, y } = menuRoom;
+        const muted = isMuted(r.mutedUntil);
+        const guard = (p: Promise<unknown>): void => void p.catch((e: Error) => showToast(e.message || 'That did not work.'));
+        return (
+          <Pop x={x} y={y} onClose={closeMenu}>
+            <MenuItem label="Open" onClick={() => onOpen(r.id)} />
+            {muted ? <MenuItem label="Unmute" onClick={() => guard(setMuted(r.id, null))} /> : <>
+              <MenuItem label="Mute for an hour" onClick={() => guard(setMuted(r.id, Date.now() + 3_600_000))} />
+              <MenuItem label="Mute for 8 hours" onClick={() => guard(setMuted(r.id, Date.now() + 8 * 3_600_000))} />
+              <MenuItem label="Mute until I turn it off" onClick={() => guard(setMuted(r.id, -1))} />
+            </>}
+            <MenuItem label={r.archived ? 'Unarchive' : 'Archive'} onClick={() => guard(archiveRoom(r.id, !r.archived))} />
+            <hr />
+            <MenuItem danger label={r.kind === 'group' ? 'Leave group' : 'Delete chat'} onClick={() => setGone(r)} />
+          </Pop>
+        );
+      })() : null}
+      {gone ? <Confirm danger title={gone.kind === 'group' ? `Leave ${roomTitle(gone, me.id)}?` : `Delete the chat with ${roomTitle(gone, me.id)}?`} text={gone.kind === 'group' ? undefined : 'It is removed for you only.'} yes={gone.kind === 'group' ? 'Leave' : 'Delete'} onYes={() => void (gone.kind === 'group' ? leaveRoom(gone.id) : deleteChat(gone.id)).catch((e: Error) => showToast(e.message))} onClose={() => setGone(null)} /> : null}
     </>
   );
 }

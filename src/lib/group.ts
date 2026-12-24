@@ -27,6 +27,8 @@ export interface GroupState {
   status: 'none' | 'waiting' | 'ready';
   key: Uint8Array | null;
   kid: string | null;
+  /** Every group key this device can open, by id: older messages may be under an older one. */
+  keys: Record<string, Uint8Array>;
   deviceId: string;
   publicKey: string;
 }
@@ -56,23 +58,59 @@ export function loadOrCreateDevice(): DeviceIdentity {
 }
 
 export function forgetDevice(): void {
+  held = {};
   if (typeof localStorage !== 'undefined') localStorage.removeItem(DEVICE_KEY);
 }
 
+/** Every group key this device has seen, by id. */
+let held: Record<string, Uint8Array> = {};
+
+/** Opens all wraps made for this device; the last one is the newest key. */
 function tryUnwrap(device: DeviceIdentity, wraps: E2eeWrap[]): { key: Uint8Array; kid: string } | null {
-  for (let i = wraps.length - 1; i >= 0; i--) {
-    const w = wraps[i]!;
+  let latest: { key: Uint8Array; kid: string } | null = null;
+  for (const w of wraps) {
     try {
-      return { key: unwrapGroupKey(device.secretKey, { v: 1, eph: w.eph, n: w.n, ct: w.ct }), kid: w.keyId };
+      const key = unwrapGroupKey(device.secretKey, { v: 1, eph: w.eph, n: w.n, ct: w.ct });
+      held = { ...held, [w.keyId]: key };
+      latest = { key, kid: w.keyId };
     } catch {
       /* this wrap isn't for us */
     }
   }
-  return null;
+  return latest;
+}
+
+/** For the account's backup: key id to base64. */
+export const exportKeys = (): Record<string, string> => Object.fromEntries(Object.entries(held).map(([kid, key]) => [kid, bytesToBase64(key)]));
+
+/** Take the group keys out of a backup. The server keeps them for this device too, so they are still here after a reload. */
+export async function takeKeys(keys: Record<string, string>, secret: string): Promise<void> {
+  const device = loadOrCreateDevice();
+  const reg = await api.e2eeRegisterDevice(device.deviceId, publicKeyToB64(device.publicKey));
+  tryUnwrap(device, reg.wraps);
+  const found: Array<[string, Uint8Array]> = [];
+  for (const [kid, text] of Object.entries(keys)) try { found.push([kid, base64ToBytes(text)]); } catch { /* not a key */ }
+  if (secret) {
+    // Older backups hold only the private key of the device that made them. What the server keeps for that device opens with it.
+    try {
+      const theirs = base64ToBytes(secret);
+      const pub = publicKeyToB64(publicKeyOf(theirs));
+      for (const d of (await api.e2eeDevices()).devices.filter((x) => x.publicKey === pub)) {
+        for (const w of (await api.e2eeWraps(d.id)).wraps) found.push([w.keyId, unwrapGroupKey(theirs, { v: 1, eph: w.eph, n: w.n, ct: w.ct })]);
+      }
+    } catch { /* the keys above are enough */ }
+  }
+  for (const [kid, key] of found) {
+    // The id is made from the key, so a damaged or mislabelled one is noticed.
+    if (key.length !== 32 || groupKeyId(key) !== kid || held[kid]) continue;
+    await api.e2eeWrap({ senderDevice: device.deviceId, recipientDevice: device.deviceId, keyId: kid, wrapped: wrapGroupKey(device.publicKey, key) });
+    held = { ...held, [kid]: key };
+  }
 }
 
 function stateOf(device: DeviceIdentity, status: GroupState['status'], key: Uint8Array | null, kid: string | null): GroupState {
-  return { status, key, kid, deviceId: device.deviceId, publicKey: publicKeyToB64(device.publicKey) };
+  if (key && kid) held = { ...held, [kid]: key };
+  return { status, key, kid, keys: held, deviceId: device.deviceId, publicKey: publicKeyToB64(device.publicKey) };
 }
 
 /** Register, obtain Θ, and hand Θ to any device that lacks it. */

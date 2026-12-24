@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BIG_DOODLES, FILL_DOODLES } from './doodleShapes';
-import { BLACK_VARS, accentName, accentVars, doodleTile, doodleUnit, fillDoodle, layoutBig, onColor, parseHex, wallpaperCss, washColor } from './theme';
+import { accentName, doodleTile, doodleUnit, fillDoodle, layoutBig, onColor, paletteFor, paletteVars, parseHex, wallpaperCss, washColor } from './theme';
 
 describe('colours', () => {
   it('reads hex colours the way a person types them', () => {
@@ -20,22 +20,22 @@ describe('colours', () => {
   });
 });
 
-describe('accent schemes', () => {
-  it('uses the accent itself as the primary colour in light', () => {
-    const v = accentVars('#2f6fed', false);
-    expect(v['--primary']).toBe('#2f6fed');
-    expect(v['--on-primary']).toBe('#ffffff');
-    expect(v['--bubble-theirs']).toBe('#ffffff');
+describe('palettes', () => {
+  it('is the Hearth palette when there is no accent, or the accent is Hearth blue', () => {
+    expect(paletteFor('light', null).Accent).toBe('#2f93c4');
+    expect(paletteFor('light', '#2f93c4').Accent).toBe('#2f93c4');
   });
-  it('makes a lighter primary and dark surfaces in dark', () => {
-    const v = accentVars('#2f6fed', true);
-    expect(v['--primary']).not.toBe('#2f6fed');
-    expect(v['--bg']).toMatch(/^hsl\(\d+ 16% 7%\)$/);
-    expect(v['--call-bg']).toBeDefined();
+  it('turns the blues with the accent but leaves presence and warnings alone', () => {
+    const p = paletteFor('light', '#d93025');
+    expect(p.Accent).not.toBe('#2f93c4');
+    expect(p.SqOnline).toBe('#3fb53f');
+    expect(p.Danger).toBe('#aa3333');
   });
   it('gives pure black for OLED screens', () => {
-    expect(BLACK_VARS['--bg']).toBe('#000000');
-    expect(BLACK_VARS['--chat-bg']).toBe('#000000');
+    expect(paletteFor('black', null).Surface).toBe('#000000');
+  });
+  it('names the stylesheet variables', () => {
+    expect(paletteVars({ OutTop: '#fff', Sky2: '#eee' })).toEqual({ '--h-out-top': '#fff', '--h-sky2': '#eee' });
   });
 });
 

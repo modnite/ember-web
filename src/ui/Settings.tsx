@@ -1,3 +1,4 @@
+import { PackSettings } from './StickerPicker';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { usePrefs, type Prefs } from '../lib/prefs';
@@ -8,9 +9,12 @@ import { isIOS, isStandalone } from '../lib/viewport';
 import { canInstall, promptInstall } from '../lib/install';
 import { desktopChangeServer, isDesktop } from '../lib/desktop';
 import { AppearanceRows } from './Appearance';
+import { BackupRows } from './Backup';
+import { backupPasswordChanged } from '../lib/backupSync';
 import { SoundRows } from './SoundSettings';
 import { AboutDialog } from './About';
-import { Avatar, Icon, Sheet, Toggle, type IconName } from './kit';
+import { Avatar, Sheet, Toggle } from './kit';
+import { HomeHead, type Tab } from './Home';
 
 declare const __APP_VERSION__: string;
 
@@ -18,19 +22,18 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   return <section><div className="group-title">{title}</div>{children}</section>;
 }
 
-function Action({ icon, title, sub, onClick, danger }: { icon: IconName; title: string; sub?: string; onClick: () => void; danger?: boolean }) {
+function Action({ title, sub, onClick, danger }: { title: string; sub?: string; onClick: () => void; danger?: boolean }) {
   return (
     <button type="button" className="setting" onClick={onClick} style={danger ? { color: 'var(--error)' } : undefined}>
-      <Icon name={icon} className="ico" />
-      <span className="main">{title}{sub ? <small>{sub}</small> : null}</span>
+      <span className="main">{title}</span>{sub ? <span className="value">{sub}</span> : null}
     </button>
   );
 }
 
-export function Settings() {
+export function Settings({ onTab, onOpen }: { onTab: (t: Tab) => void; onOpen: (roomId: string) => void }) {
   const { me, info, e2ee, signOut, updateProfile, setAvatar, setupE2ee, showToast } = useStore();
   const prefs = usePrefs();
-  const [dialog, setDialog] = useState<'name' | 'password' | 'username' | 'twostep' | 'blocked' | 'ios' | 'about' | null>(null);
+  const [dialog, setDialog] = useState<'name' | 'password' | 'username' | 'twostep' | 'blocked' | 'pins' | 'invite' | 'stickers' | 'ios' | 'about' | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const ios = isIOS();
   const installed = isStandalone();
@@ -43,7 +46,7 @@ export function Settings() {
 
   return (
     <>
-      <div className="topbar"><h1>Settings</h1></div>
+      <HomeHead tab="settings" onTab={onTab} onOpen={onOpen} />
       <div className="scroll page" style={{ paddingBottom: 24 }}>
         <div className="profile">
           <button type="button" aria-label="Change your picture" onClick={() => picker.current?.click()}><Avatar user={me} size={72} /></button>
@@ -54,43 +57,41 @@ export function Settings() {
             {me?.avatar ? <button className="btn text" style={{ padding: 0, minHeight: 32 }} onClick={() => void setAvatar(null)}>Remove picture</button> : null}
           </div>
         </div>
-        <Action icon="edit" title="Name and status" sub={me?.statusMessage || me?.displayName} onClick={() => setDialog('name')} />
+        <Action title="Name and message" sub={me?.statusMessage || me?.displayName} onClick={() => setDialog('name')} />
 
         <div className="settings-cols">
         <Group title="Notifications and sounds">
           {desktop
-            ? <><Toggle icon="bell" title="Desktop alerts" sub="New messages, nudges and calls, and a flashing taskbar button" checked={prefs.desktopAlerts} onChange={(v) => set('desktopAlerts', v)} /><Toggle icon="chat" title="Chats in their own windows" sub="Off keeps everything in the one window" checked={prefs.desktopChatWindows} onChange={(v) => set('desktopChatWindows', v)} /></>
+            ? <><Toggle title="Desktop alerts" checked={prefs.desktopAlerts} onChange={(v) => set('desktopAlerts', v)} /><Toggle title="Chats in their own windows" checked={prefs.desktopChatWindows} onChange={(v) => set('desktopChatWindows', v)} /></>
             : <NotificationSettings installed={installed} ios={ios} onError={showToast} />
           }
-          <Toggle icon="music" title="Sounds in chats and calls" sub="Messages arriving, sending, ringing" checked={prefs.sounds} onChange={(v) => set('sounds', v)} />
+          <Toggle title="Show message text" checked={prefs.showText} onChange={(v) => set('showText', v)} />
+          <Toggle title="Low battery in calls" checked={prefs.lowBatteryNotes} onChange={(v) => set('lowBatteryNotes', v)} />
+          <Toggle title="Sounds in chats and calls" checked={prefs.sounds} onChange={(v) => set('sounds', v)} />
           <SoundRows />
-          {ios && !installed ? <Action icon="info" title="Add Hearth Live Messenger to your Home Screen" sub="Needed for notifications on iPhone and iPad" onClick={() => setDialog('ios')} /> : null}
-          {canInstall() ? <Action icon="download" title="Install Hearth Live Messenger" sub="Open it like an app, with its own window" onClick={() => void promptInstall()} /> : null}
+          {ios && !installed ? <Action title="Add Hearth Live Messenger to your Home Screen" onClick={() => setDialog('ios')} /> : null}
+          {canInstall() ? <Action title="Install Hearth Live Messenger" onClick={() => void promptInstall()} /> : null}
         </Group>
 
         <Group title="Appearance">
           <AppearanceRows />
+          <Action title="Reset to Hearth defaults" onClick={() => prefs.set({ theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, compact: false })} />
         </Group>
 
         <Group title="Chats">
-          <Toggle icon="photo" title="Send photos in HD" sub="Sharper and larger. Off sends a smaller copy that arrives faster." checked={prefs.sendHd} onChange={(v) => set('sendHd', v)} />
-          <Toggle icon="wave" title="Nudge button" sub="In the top bar of every chat. Off puts it in the attach menu." checked={prefs.nudgeButton} onChange={(v) => set('nudgeButton', v)} />
-          <Toggle icon="volume" title="Read messages aloud" sub="In the chat you have open, one message at a time. New ones wait their turn." checked={prefs.readAloud} onChange={(v) => set('readAloud', v)} />
+          <Toggle title="Send photos in HD" checked={prefs.sendHd} onChange={(v) => set('sendHd', v)} />
+          <Toggle title="Nudge button" checked={prefs.nudgeButton} onChange={(v) => set('nudgeButton', v)} />
+          <Toggle title="Read messages aloud" checked={prefs.readAloud} onChange={(v) => set('readAloud', v)} />
           {prefs.readAloud ? (
-            <div className="check-row" style={{ padding: '8px 4px' }}>
-              <Icon name="wave" />
+            <div className="setting">
               <span style={{ flex: 1 }}>
                 Reading voice
-                <small style={{ display: 'block', color: 'var(--on-surface-variant)' }}>
-                  Your device's own voices are used when it has any; these are for the ones that do not.
-                </small>
               </span>
               {(['Sam', 'Mary', 'Mike'] as const).map((voice) => (
                 <button
                   key={voice}
                   type="button"
-                  className="btn text"
-                  style={{ padding: '0 8px', fontWeight: prefs.speechVoice === voice ? 700 : 400 }}
+                  className={prefs.speechVoice === voice ? 'btn' : 'btn text'}
                   aria-pressed={prefs.speechVoice === voice}
                   onClick={() => set('speechVoice', voice)}
                 >
@@ -99,42 +100,49 @@ export function Settings() {
               ))}
             </div>
           ) : null}
-          <Toggle icon="send" title="Enter sends" sub="Off: Enter adds a new line. Ctrl or Cmd with Enter always sends." checked={prefs.enterSends} onChange={(v) => set('enterSends', v)} />
-          <Toggle icon="edit" title="Check spelling" sub="Underline misspelt words in the message box" checked={prefs.spellcheck} onChange={(v) => set('spellcheck', v)} />
+          <Action title="Stickers" onClick={() => setDialog('stickers')} />
+          <Toggle title="Enter sends" checked={prefs.enterSends} onChange={(v) => set('enterSends', v)} />
+          <Toggle title="Check spelling" checked={prefs.spellcheck} onChange={(v) => set('spellcheck', v)} />
         </Group>
 
         <Group title="Calls">
-          <Toggle icon="camera" title="Mirror my own picture" sub="You see yourself like in a mirror. Others see you as you are." checked={prefs.mirrorSelf} onChange={(v) => set('mirrorSelf', v)} />
-          <div className="setting"><Icon name="flip" className="ico" /><span className="main">Flip front camera<small>Auto flips on Samsung phones, which send an already flipped picture</small></span><Seg label="Flip front camera" value={prefs.flipFront} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]} onChange={(v) => set('flipFront', v)} /></div>
-        </Group>
-
-        <Group title="GIFs and stickers">
-          <div className="setting"><Icon name="photo" className="ico" /><span className="main"><label htmlFor="giphy">Giphy key</label><small>From developers.giphy.com. Giphy stays off without one.</small><input id="giphy" className="key-input" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={prefs.giphyKey} onChange={(e) => set('giphyKey', e.target.value)} /></span></div>
-          <div className="setting"><Icon name="photo" className="ico" /><span className="main"><label htmlFor="imgur">Imgur client ID</label><small>From api.imgur.com. Imgur stays off without one.</small><input id="imgur" className="key-input" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={prefs.imgurId} onChange={(e) => set('imgurId', e.target.value)} /></span></div>
+          <Toggle title="Mirror my own picture" checked={prefs.mirrorSelf} onChange={(v) => set('mirrorSelf', v)} />
+          <div className="setting"><span className="main">Flip front camera</span><Seg label="Flip front camera" value={prefs.flipFront} options={[['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]} onChange={(v) => set('flipFront', v)} /></div>
         </Group>
 
         <Group title="Account and security">
           <div className="setting">
-            <Icon name="lock" className="ico" />
-            <span className="main">End-to-end encryption<small>{e2ee.status === 'ready' ? 'Set up in this browser' : e2ee.status === 'waiting' ? 'Waiting for another device to approve this browser' : 'Not set up in this browser'}</small></span>
+            
+            <span className="main">End-to-end encryption</span><span className="value">{e2ee.status === 'ready' ? 'On' : e2ee.status === 'waiting' ? 'Waiting for approval' : ''}</span>
             {e2ee.status !== 'ready' ? <button className="btn tonal" disabled={e2ee.busy} onClick={() => void setupE2ee(e2ee.status !== 'waiting')}>{e2ee.status === 'waiting' ? 'Check' : 'Set up'}</button> : null}
           </div>
-          {info?.features?.twoStep !== false ? <Action icon="shield" title="Two-step sign-in" sub="A code from an authenticator app" onClick={() => setDialog('twostep')} /> : null}
-          <Action icon="edit" title="Username" sub={`@${me?.username}`} onClick={() => setDialog('username')} />
-          <Action icon="lock" title="Change password" onClick={() => setDialog('password')} />
-          <Action icon="people" title="Blocked people" onClick={() => setDialog('blocked')} />
+          {info?.features?.twoStep !== false ? <Action title="Two-step sign-in" onClick={() => setDialog('twostep')} /> : null}
+          <Action title="Username" sub={`@${me?.username}`} onClick={() => setDialog('username')} />
+          <Action title="Change password" onClick={() => setDialog('password')} />
+          <Action title="Blocked people" onClick={() => setDialog('blocked')} />
+          <Action title="Pinned history" sub="Clear" onClick={() => setDialog('pins')} />
+          <Action title="Invite someone" onClick={() => setDialog('invite')} />
+        </Group>
+
+        <Group title="Backup">
+          <BackupRows />
         </Group>
 
         <Group title="About">
-          {desktop ? <Action icon="info" title="Server" sub={`${location.host}. Tap to use another server.`} onClick={desktopChangeServer} /> : null}
-          <Toggle icon="info" title="Send crash reports" sub="To your Hearth server, so a fix can be made" checked={prefs.crashReports} onChange={(v) => set('crashReports', v)} />
-          <Action icon="info" title="About Hearth Live Messenger" sub={`Version ${__APP_VERSION__}${info?.version ? `, server ${info.version}` : ''}, updates, source code`} onClick={() => setDialog('about')} />
-          <Action icon="logout" title="Sign out" danger onClick={() => void signOut()} />
+          {desktop ? <Action title="Server" sub={location.host} onClick={desktopChangeServer} /> : null}
+          <Toggle title="Send crash reports" checked={prefs.crashReports} onChange={(v) => set('crashReports', v)} />
+          <Action title="About Hearth Live Messenger" sub={`${__APP_VERSION__}${info?.version ? `, server ${info.version}` : ''}`} onClick={() => setDialog('about')} />
+          <Action title="Sign out" danger onClick={() => void signOut()} />
         </Group>
         </div>
       </div>
 
       {dialog === 'name' && me ? <NameDialog me={me} onSave={async (n, s) => { await updateProfile({ displayName: n, statusMessage: s }); setDialog(null); }} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'stickers' ? <Sheet title="Stickers" onClose={() => setDialog(null)}><PackSettings /></Sheet> : null}
+      {dialog === 'invite' ? <InviteDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === 'pins' ? (
+        <Sheet center title="Clear pinned history in every chat?" onClose={() => setDialog(null)} actions={<><button className="btn text" onClick={() => setDialog(null)}>Cancel</button><button className="btn danger" onClick={() => { setDialog(null); void api.forgetAllPins().then(() => showToast('Pinned history cleared.'), (e: Error) => showToast(e.message)); }}>Clear</button></>}>{null}</Sheet>
+      ) : null}
       {dialog === 'password' ? <PasswordDialog onClose={() => setDialog(null)} /> : null}
       {dialog === 'username' ? <UsernameDialog onClose={() => setDialog(null)} /> : null}
       {dialog === 'twostep' ? <TwoStepDialog onClose={() => setDialog(null)} /> : null}
@@ -160,17 +168,30 @@ function useAction(): [boolean, string, (job: () => Promise<void>) => Promise<vo
   return [busy, error, async (job) => { setBusy(true); setError(''); try { await job(); } catch (e) { setError(e instanceof Error ? e.message : 'That did not work.'); } finally { setBusy(false); } }];
 }
 
-function NameDialog({ me, onSave, onClose }: { me: User; onSave: (name: string, status: string) => Promise<void>; onClose: () => void }) {
+export function NameDialog({ me, onSave, onClose }: { me: User; onSave: (name: string, status: string) => Promise<void>; onClose: () => void }) {
   const [name, setName] = useState(me.displayName);
   const [status, setStatus] = useState(me.statusMessage);
   const [busy, error, run] = useAction();
   return (
-    <Sheet title="Name and status" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !name.trim()} onClick={() => void run(() => onSave(name.trim(), status.trim()))}>Save</button></>}>
+    <Sheet title="Name and message" center onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !name.trim()} onClick={() => void run(() => onSave(name.trim(), status.trim()))}>Save</button></>}>
       <label className="field-label" htmlFor="n">Name</label>
       <input id="n" className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-      <label className="field-label" htmlFor="s">Status</label>
+      <label className="field-label" htmlFor="s">Message</label>
       <input id="s" className="input" value={status} maxLength={120} onChange={(e) => setStatus(e.target.value)} />
       {error ? <p className="error-text" role="alert">{error}</p> : null}
+    </Sheet>
+  );
+}
+
+function InviteDialog({ onClose }: { onClose: () => void }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const { showToast } = useStore();
+  useEffect(() => { void api.createInvite().then((r) => setCode(r.code), (e: Error) => setError(e.message)); }, []);
+  const copy = (): void => { void navigator.clipboard.writeText(code).then(() => { showToast('Copied.'); onClose(); }, () => undefined); };
+  return (
+    <Sheet center title="Invite code" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Close</button><button className="btn" disabled={!code} onClick={copy}>Copy</button></>}>
+      {error ? <p className="error-text" role="alert">{error}</p> : <p className="big-code">{code || '…'}</p>}
     </Sheet>
   );
 }
@@ -181,7 +202,7 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
   const [busy, error, run] = useAction();
   const { showToast } = useStore();
   return (
-    <Sheet title="Change password" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !cur || next.length < 8} onClick={() => void run(async () => { await api.changePassword(cur, next); showToast('Password changed'); onClose(); })}>Change</button></>}>
+    <Sheet center title="Change password" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !cur || next.length < 8} onClick={() => void run(async () => { await api.changePassword(cur, next); void backupPasswordChanged(next); showToast('Password changed'); onClose(); })}>Change</button></>}>
       <label className="field-label" htmlFor="cp">Current password</label>
       <input id="cp" className="input" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} />
       <label className="field-label" htmlFor="np2">New password (8 or more characters)</label>
@@ -197,7 +218,7 @@ function UsernameDialog({ onClose }: { onClose: () => void }) {
   const [busy, error, run] = useAction();
   const { showToast } = useStore();
   return (
-    <Sheet title="Change username" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !name.trim() || !pw} onClick={() => void run(async () => { const { user } = await api.changeUsername(name.trim(), pw); useStore.setState({ me: user }); showToast('Username changed'); onClose(); })}>Change</button></>}>
+    <Sheet center title="Change username" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !name.trim() || !pw} onClick={() => void run(async () => { const { user } = await api.changeUsername(name.trim(), pw); useStore.setState({ me: user }); showToast('Username changed'); onClose(); })}>Change</button></>}>
       <label className="field-label" htmlFor="un">New username</label>
       <input id="un" className="input" value={name} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setName(e.target.value)} />
       <label className="field-label" htmlFor="up">Your password</label>
@@ -216,7 +237,7 @@ function TwoStepDialog({ onClose }: { onClose: () => void }) {
   const [busy, error, run] = useAction();
   useEffect(() => { void api.twoStep().then(setStatus).catch(() => undefined); }, []);
   return (
-    <Sheet title="Two-step sign-in" onClose={onClose} actions={<button className="btn" onClick={onClose}>Done</button>}>
+    <Sheet center title="Two-step sign-in" onClose={onClose} actions={<button className="btn" onClick={onClose}>Done</button>}>
       {recovery ? (
         <>
           <p>Two-step sign-in is on. Keep these recovery codes somewhere safe. Each works once if you lose your authenticator.</p>
@@ -253,7 +274,7 @@ function BlockedDialog({ onClose }: { onClose: () => void }) {
   const load = (): void => void api.blocks().then((r) => setList(r.blocked)).catch(() => setList([]));
   useEffect(load, []);
   return (
-    <Sheet title="Blocked people" onClose={onClose} actions={<button className="btn" onClick={onClose}>Done</button>}>
+    <Sheet center title="Blocked people" onClose={onClose} actions={<button className="btn" onClick={onClose}>Done</button>}>
       {list?.length === 0 ? <p className="empty">Nobody is blocked.</p> : null}
       {list?.map((u) => (
         <div key={u.id} className="check-row"><Avatar user={u} size={40} /><span style={{ flex: 1 }}>{u.displayName}</span><button className="btn tonal" onClick={() => void api.unblock(u.id).then(load)}>Unblock</button></div>

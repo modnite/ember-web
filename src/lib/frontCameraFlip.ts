@@ -108,7 +108,8 @@ export function installFrontFlip(room: Room): void {
     const track = pub.track as LocalVideoTrack;
     if (!phoneFlipsFrontCamera()) return;
     if (isBackCamera(track.mediaStreamTrack.getSettings().facingMode, track.mediaStreamTrack.label)) return;
-    if (track.getProcessor()?.name === FLIP_PROCESSOR_NAME) return;
+    // The background does its own flipping.
+    if (track.getProcessor()) return;
     void track.setProcessor(createFlipProcessor()).catch(() => undefined);
   });
 }

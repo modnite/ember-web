@@ -1,74 +1,86 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
 import type { LookupResult, User } from '../lib/types';
-import { Avatar, Confirm, Icon, IconButton, Sheet } from './kit';
+import { presenceOf, type Presence } from '../lib/format';
+import { STORED } from '../lib/storedNames';
+import { HomeHead, type Tab } from './Home';
+import { Avatar, Confirm, Icon, MenuItem, Pop, Sheet } from './kit';
 
-/** Contacts: friend requests to answer, everyone you know, and adding by exact username or friend code (the server never lists strangers). */
-export function People({ onOpenChat }: { onOpenChat: (roomId: string) => void }) {
-  const { contacts, users, me, openDm, acceptContact, removeContact, loadContacts, showToast } = useStore();
-  const [adding, setAdding] = useState(false);
+const FOLDS = `${STORED}.contactFolds`;
+const SECTIONS: [Presence, string][] = [['online', 'Available'], ['busy', 'Busy'], ['away', 'Away'], ['offline', 'Offline']];
+
+/** Contacts by presence in sections that fold, requests to answer, and your friend code. */
+export function People({ onOpenChat, onTab }: { onOpenChat: (roomId: string) => void; onTab: (t: Tab) => void }) {
+  const { contacts, users, me, rooms, typing, activeCalls, openDm, acceptContact, removeContact, loadContacts, showToast } = useStore();
+  const [q, setQ] = useState('');
   const [remove, setRemove] = useState<User | null>(null);
+  const [menu, setMenu] = useState<{ u: User; x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const [mine, setMine] = useState('');
+  const [folds, setFolds] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem(FOLDS) ?? '{}') as Record<string, boolean>; } catch { return {}; } });
   useEffect(() => void loadContacts(), [loadContacts]);
+  useEffect(() => { void api.friendCode().then((c) => setMine(c.display)).catch(() => undefined); }, []);
+  const fold = (k: string): void => { const next = { ...folds, [k]: !folds[k] }; setFolds(next); try { localStorage.setItem(FOLDS, JSON.stringify(next)); } catch { /* not kept */ } };
 
-  const known = contacts.contacts.map((id) => users[id]).filter((u): u is User => !!u && u.id !== me?.id).sort((a, b) => a.displayName.localeCompare(b.displayName));
-
-  async function message(u: User): Promise<void> {
-    try {
-      onOpenChat(await openDm(u.id));
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : 'Could not open that chat.');
-    }
-  }
+  const needle = q.trim().toLowerCase();
+  const match = (u: User): boolean => !needle || u.displayName.toLowerCase().includes(needle) || u.username.toLowerCase().includes(needle);
+  const known = contacts.contacts.map((id) => users[id]).filter((u): u is User => !!u && u.id !== me?.id && match(u)).sort((a, b) => a.displayName.localeCompare(b.displayName));
+  const said = (p: Promise<unknown>): void => void p.catch((e: Error) => showToast(e.message || 'That did not work.'));
+  const open = (u: User): void => said(openDm(u.id).then(onOpenChat));
+  const doing = (u: User): string => {
+    const dm = rooms.find((r) => r.kind === 'dm' && r.members.some((m) => m.id === u.id));
+    if (dm && (typing[dm.id]?.[u.id] ?? 0) > Date.now()) return 'writing…';
+    return Object.values(activeCalls).some((c) => c.participants.includes(u.id)) ? 'in a call' : u.statusMessage;
+  };
+  const title = (key: string, label: string, n: number): React.ReactNode => <button type="button" className="section-title fold" aria-expanded={!folds[key]} onClick={() => fold(key)}>{label}<small>({n})</small></button>;
 
   return (
     <>
-      <div className="topbar"><h1>People</h1><IconButton icon="personAdd" label="Add a person" onClick={() => setAdding(true)} /></div>
-      <div className="scroll page">
-        {contacts.incoming.length > 0 ? <div className="section-title">Friend requests ({contacts.incoming.length})</div> : null}
-        {contacts.incoming.map((u) => (
-          <div className="row" key={u.id}>
-            <Avatar user={u} />
-            <span className="main"><span className="name">{u.displayName}</span><span className="line2">@{u.username}</span></span>
-            <button className="btn tonal" onClick={() => void acceptContact(u.id).catch((e: Error) => showToast(e.message))}>Accept</button>
-            <IconButton icon="close" label={`Decline ${u.displayName}`} onClick={() => void removeContact(u.id).catch((e: Error) => showToast(e.message))} />
+      <HomeHead tab="people" onTab={onTab} onOpen={onOpenChat} search={<div className="search"><input type="search" placeholder="Search contacts" aria-label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" /></div>} />
+      <div className="scroll page" style={{ paddingBottom: 12 }}>
+        {SECTIONS.map(([p, label]) => {
+          const list = known.filter((u) => presenceOf(u) === p);
+          return list.length ? (
+            <section key={p}>
+              {title(p, label, list.length)}
+              {folds[p] ? null : list.map((u) => (
+                <button type="button" className="row buddy" key={u.id} onClick={() => open(u)} onContextMenu={(e) => { e.preventDefault(); setMenu({ u, x: e.clientX, y: e.clientY }); }}>
+                  <span className="square" data-presence={p} /><span>{u.displayName}</span><span className="line2 preview" style={{ flex: 1 }}>{doing(u)}</span>
+                </button>
+              ))}
+            </section>
+          ) : null;
+        })}
+        {contacts.incoming.length + contacts.outgoing.length > 0 ? (
+          <section>
+            {title('requests', 'Requests', contacts.incoming.length + contacts.outgoing.length)}
+            {folds.requests ? null : <>
+              {contacts.incoming.map((u) => <div className="row buddy" key={u.id}><span className="main">{u.displayName}</span><button className="btn" onClick={() => said(acceptContact(u.id))}>Accept</button><button className="btn text" onClick={() => said(removeContact(u.id))}>Ignore</button></div>)}
+              {contacts.outgoing.map((u) => <div className="row buddy" key={u.id}><span className="main">{u.displayName}</span><button className="btn text" onClick={() => said(removeContact(u.id))}>Cancel</button></div>)}
+            </>}
+          </section>
+        ) : null}
+        {known.length === 0 && contacts.incoming.length === 0 ? <div className="empty">{needle ? 'Nobody by that name.' : 'No contacts yet.'}</div> : null}
+        {mine ? (
+          <div style={{ padding: '14px 16px', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline' }}>
+            <span style={{ color: 'var(--h-section)' }}>My friend code</span><b style={{ fontWeight: 400 }}>{mine}</b>
+            <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText(mine).then(() => showToast('Copied'))}>Copy</button>
+            <button type="button" className="link" onClick={() => said(api.newFriendCode().then((c) => setMine(c.display)))}>New code</button>
           </div>
-        ))}
-        <div className="section-title">Everyone you know ({known.length})</div>
-        {known.map((u) => (
-          <div className="row" key={u.id} style={{ paddingRight: 8 }}>
-            <button type="button" className="row" style={{ padding: 0, minHeight: 0, flex: 1, width: 'auto' }} onClick={() => void message(u)} aria-label={`Message ${u.displayName}`}>
-              <Avatar user={u} dot />
-              <span className="main"><span className="name">{u.displayName}</span><span className="line2">{u.statusMessage || (u.status === 'offline' ? 'Offline' : 'Online')}</span></span>
-            </button>
-            <IconButton icon="more" label={`More about ${u.displayName}`} onClick={() => setRemove(u)} />
-          </div>
-        ))}
-        {contacts.outgoing.length > 0 ? <div className="section-title">Waiting for an answer</div> : null}
-        {contacts.outgoing.map((u) => (
-          <div className="row" key={u.id}>
-            <Avatar user={u} />
-            <span className="main"><span className="name">{u.displayName}</span><span className="line2">@{u.username}</span></span>
-            <button className="btn text" onClick={() => void removeContact(u.id)}>Cancel</button>
-          </div>
-        ))}
-        {known.length === 0 && contacts.incoming.length === 0 ? <div className="empty">Add people by username or friend code with the button above.</div> : null}
+        ) : null}
       </div>
-      {adding ? <AddPerson onClose={() => setAdding(false)} /> : null}
-      {remove ? <Confirm title={`Remove ${remove.displayName}?`} text="They stay in any chats you share. You can add them again later." yes="Remove" danger onYes={() => void removeContact(remove.id)} onClose={() => setRemove(null)} /> : null}
+      {menu ? <Pop x={menu.x} y={menu.y} onClose={closeMenu}><MenuItem label="Open chat" onClick={() => open(menu.u)} /><MenuItem label="Block" onClick={() => said(api.block(menu.u.id).then(() => loadContacts()))} /><hr /><MenuItem danger label="Remove contact" onClick={() => setRemove(menu.u)} /></Pop> : null}
+      {remove ? <Confirm title={`Remove ${remove.displayName}?`} yes="Remove" danger onYes={() => said(removeContact(remove.id))} onClose={() => setRemove(null)} /> : null}
     </>
   );
 }
 
-function AddPerson({ onClose }: { onClose: () => void }) {
+export function AddPerson({ onClose }: { onClose: () => void }) {
   const { addContact, showToast } = useStore();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<LookupResult | null>(null);
-  const [mine, setMine] = useState<string>('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    void api.friendCode().then((c) => setMine(c.display)).catch(() => undefined);
-  }, []);
 
   async function look(): Promise<void> {
     setBusy(true);
@@ -93,8 +105,7 @@ function AddPerson({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Sheet title="Add a person" onClose={onClose}>
-      {mine ? <p style={{ margin: '0 0 8px' }}>Your friend code: <b>{mine}</b><br /><small style={{ color: 'var(--on-surface-variant)' }}>Share it so people can add you without knowing your username.</small></p> : null}
+    <Sheet title="Add a contact" center onClose={onClose}>
       <form className="lookup" onSubmit={(e) => { e.preventDefault(); void look(); }}>
         <input className="input" placeholder="Username or friend code" aria-label="Username or friend code" value={query} onChange={(e) => { setQuery(e.target.value); setFound(null); }} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus />
         <button className="btn" type="submit" disabled={busy || !query.trim()}>Find</button>

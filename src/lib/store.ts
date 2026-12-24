@@ -1,5 +1,7 @@
+import { oneLine } from './formatting';
 import { create } from 'zustand';
 import { api, ApiError, onAuthLost } from './api';
+import { backUpNow, backupSignedIn, forgetBackup } from './backupSync';
 import { decryptBody } from './decrypt';
 import { encodeEnvelope, encryptWithRoomKey, roomKeyFromGroup, sealBytes } from './crypto';
 import { ensureGroupKey, forgetDevice, loadOrCreateDevice, type GroupState } from './group';
@@ -12,7 +14,7 @@ import { realtime, type Frame } from './realtime';
 import { playSound } from './sounds';
 import { isMuted } from './mute';
 import { noteReaction } from './emojiUse';
-import { preparePhoto } from './photo';
+import { preparePhoto, type Quality } from './photo';
 import { usePrefs } from './prefs';
 import type { ActiveCall, AuthConfig, Contacts, IncomingRing, Message, Room, ServerInfo, User } from './types';
 
@@ -37,6 +39,8 @@ interface State {
   online: boolean;
 
   rooms: Room[];
+  /** The server's list has arrived at least once. */
+  roomsLoaded: boolean;
   users: Record<string, User>;
   contacts: Contacts;
   messages: Record<string, Message[]>;
@@ -53,7 +57,7 @@ interface State {
   replyTo: Record<string, Message | null>;
   editing: Message | null;
 
-  e2ee: { status: E2eeStatus; key: Uint8Array | null; kid: string | null; busy: boolean };
+  e2ee: { status: E2eeStatus; key: Uint8Array | null; kid: string | null; keys: Record<string, Uint8Array>; busy: boolean };
   toast: { id: number; text: string } | null;
 
   init: () => Promise<void>;
@@ -65,6 +69,8 @@ interface State {
   loadRooms: () => Promise<void>;
   loadContacts: () => Promise<void>;
   openRoom: (id: string | null) => Promise<void>;
+  /** Load a chat that is on screen but not in front, without marking it read. */
+  peekRoom: (id: string) => Promise<void>;
   loadOlder: (roomId: string) => Promise<void>;
   sendNudge: (roomId: string) => void;
   /** A message to scroll to once its chat is open (from a search result). */
@@ -86,7 +92,7 @@ interface State {
   setRoomAvatar: (id: string, file: Blob | null) => Promise<void>;
 
   send: (roomId: string, text: string) => Promise<void>;
-  sendFiles: (roomId: string, files: File[], caption?: string) => Promise<void>;
+  sendFiles: (roomId: string, files: File[], caption?: string, quality?: Quality) => Promise<void>;
   retry: (roomId: string, tmpId: string) => Promise<void>;
   discard: (roomId: string, tmpId: string) => void;
   edit: (message: Message, text: string) => Promise<void>;
@@ -103,12 +109,17 @@ interface State {
   removeContact: (id: string) => Promise<void>;
   updateProfile: (p: { displayName?: string; statusMessage?: string }) => Promise<void>;
   setAvatar: (file: Blob | null) => Promise<void>;
+  setStatus: (status: 'online' | 'busy' | 'away' | 'invisible') => void;
+  /** Remove a direct chat from my own list. */
+  deleteChat: (id: string) => Promise<void>;
 
   setupE2ee: (createIfMissing: boolean) => Promise<void>;
   /** The readable text of a message body (decrypted when it is sealed and the key is here). */
   text: (m: Pick<Message, 'roomId' | 'body'>) => { text: string; locked: boolean; failed: boolean };
 }
 
+/** Chats on screen in windows of their own, whichever is in front: all of them catch up after a reconnect. */
+export const openChats = new Set<string>();
 let toastId = 0;
 let lastNudge = 0;
 let tmpCounter = 0;
@@ -144,6 +155,11 @@ function upsertMessage(list: Message[], m: Message): Message[] {
 
 const errorText = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong.');
 
+type PresenceChoice = 'online' | 'busy' | 'away' | 'invisible';
+/** The status picked on the sign-in page. It is set once the connection is up. */
+let signInAs: PresenceChoice | null = null;
+export const setSignInAs = (status: PresenceChoice): void => { signInAs = status === 'online' ? null : status; };
+
 export const useStore = create<State>((set, get) => {
   const visible = (): boolean => document.visibilityState === 'visible';
 
@@ -166,9 +182,10 @@ export const useStore = create<State>((set, get) => {
     const s = get();
     switch (f.t) {
       case 'ready':
+        if (signInAs) { get().setStatus(signInAs); signInAs = null; }
         // After every (re)connect: whatever happened while we were away.
         void s.loadRooms();
-        if (s.activeRoomId) void refreshActive(s.activeRoomId);
+        for (const id of new Set([...openChats, ...(s.activeRoomId ? [s.activeRoomId] : [])])) void refreshActive(id);
         break;
       case 'message': {
         const m = f.message as Message;
@@ -194,8 +211,8 @@ export const useStore = create<State>((set, get) => {
             if (!muted) {
               // The desktop app: a system notice and a flashing taskbar button (the app itself stays quiet when its window is the one in use).
               const dec = get().text(m);
-              const body = dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : eggText(get().me?.id, dec.text);
-              desktopNotify(m.user?.displayName ?? 'Hearth Live Messenger', messagePreview(m, body));
+              const body = dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : eggText(get().me?.id, oneLine(dec.text));
+              desktopNotify(m.user?.displayName ?? 'Hearth Live Messenger', usePrefs.getState().showText ? messagePreview(m, body) : 'New message');
               desktopAttention(false);
             }
           }
@@ -226,6 +243,12 @@ export const useStore = create<State>((set, get) => {
         set((st) => ({ rooms: st.rooms.map((r) => (r.id === roomId ? { ...r, pinned: f.pinned as Message[] } : r)) }));
         break;
       }
+      case 'stickers.changed':
+        void import('./stickers').then((m) => m.loadStickers(Number(f.rev))).catch(() => undefined);
+        break;
+      case 'pinHistory':
+        if (f.roomId) set((st) => ({ rooms: st.rooms.map((r) => (r.id === f.roomId ? { ...r, pinsClosed: f.closed as string[] } : r)) }));
+        break;
       case 'read': {
         const roomId = String(f.roomId);
         const userId = String(f.userId);
@@ -246,9 +269,14 @@ export const useStore = create<State>((set, get) => {
         set((st) => ({ typing: { ...st.typing, [roomId]: { ...st.typing[roomId], [userId]: f.typing ? Date.now() + TYPING_MS : 0 } } }));
         break;
       }
-      case 'presence':
+      case 'presence': {
+        // My own frame says "offline" when I appear offline, so only the automatic Available and Away changes are taken from it.
+        const who = f.user as User;
+        const mineNow = s.me;
+        if (mineNow && who.id === mineNow.id && mineNow.status !== who.status && ['online', 'away', 'offline'].includes(mineNow.status) && ['online', 'away'].includes(who.status)) set({ me: { ...mineNow, status: who.status } });
         set((st) => ({ users: mergeUsers(st.users, [f.user as User]), rooms: st.rooms.map((r) => ({ ...r, members: r.members.map((m) => (m.id === (f.user as User).id ? { ...m, ...(f.user as User) } : m)) })) }));
         break;
+      }
       case 'room.updated': {
         const room = f.room as Room;
         set((st) => ({ rooms: upsertRoom(st.rooms, room), users: mergeUsers(st.users, room.members) }));
@@ -386,6 +414,7 @@ export const useStore = create<State>((set, get) => {
     connected: false,
     online: navigator.onLine,
     rooms: [],
+    roomsLoaded: false,
     users: {},
     contacts: { contacts: [], incoming: [], outgoing: [] },
     messages: {},
@@ -401,7 +430,7 @@ export const useStore = create<State>((set, get) => {
     activeRoomId: null,
     replyTo: {},
     editing: null,
-    e2ee: { status: 'unknown', key: null, kid: null, busy: false },
+    e2ee: { status: 'unknown', key: null, kid: null, keys: {}, busy: false },
     toast: null,
 
     async init() {
@@ -432,14 +461,14 @@ export const useStore = create<State>((set, get) => {
       const { user } = await api.login(username.trim(), password, code);
       await keptSession();
       set({ me: user, boot: 'ready' });
-      await afterSignIn();
+      await afterSignIn(password);
     },
 
     async register(invite, username, displayName, password) {
       const { user } = await api.register(invite.trim(), username.trim(), displayName.trim(), password);
       await keptSession();
       set({ me: user, boot: 'ready' });
-      await afterSignIn();
+      await afterSignIn(password);
     },
 
     async signOut() {
@@ -450,7 +479,8 @@ export const useStore = create<State>((set, get) => {
       }
       realtime.stop();
       forgetDevice();
-      set({ boot: 'signedOut', me: null, rooms: [], messages: {}, history: {}, pending: {}, contacts: { contacts: [], incoming: [], outgoing: [] }, users: {}, activeRoomId: null, e2ee: { status: 'unknown', key: null, kid: null, busy: false } });
+      forgetBackup();
+      set({ boot: 'signedOut', me: null, rooms: [], roomsLoaded: false, messages: {}, history: {}, pending: {}, contacts: { contacts: [], incoming: [], outgoing: [] }, users: {}, activeRoomId: null, e2ee: { status: 'unknown', key: null, kid: null, keys: {}, busy: false } });
       setBadge([]);
     },
 
@@ -463,7 +493,7 @@ export const useStore = create<State>((set, get) => {
     async loadRooms() {
       try {
         const { rooms } = await api.rooms();
-        set((st) => ({ rooms: sortRooms(rooms), users: mergeUsers(st.users, rooms.flatMap((r) => r.members)) }));
+        set((st) => ({ roomsLoaded: true, rooms: sortRooms(rooms), users: mergeUsers(st.users, rooms.flatMap((r) => r.members)) }));
         setBadge(rooms);
       } catch {
         /* offline: keep what is shown */
@@ -480,7 +510,7 @@ export const useStore = create<State>((set, get) => {
     },
 
     async openRoom(id) {
-      set({ activeRoomId: id, editing: null });
+      set({ activeRoomId: id });
       if (!id) return;
       const st = get();
       if (!st.messages[id]) {
@@ -493,6 +523,12 @@ export const useStore = create<State>((set, get) => {
         setBadge(get().rooms);
       }
       void api.markRead(id).catch(() => undefined);
+    },
+
+    async peekRoom(id) {
+      if (get().messages[id]) return;
+      set((s) => ({ history: { ...s.history, [id]: 'loading' } }));
+      await refreshActive(id);
     },
 
     async loadOlder(roomId) {
@@ -582,12 +618,12 @@ export const useStore = create<State>((set, get) => {
       await deliver(roomId, tmp, body, reply?.id);
     },
 
-    async sendFiles(roomId, files, caption = '') {
+    async sendFiles(roomId, files, caption = '', quality = usePrefs.getState().sendHd ? 'hd' : 'standard') {
       const room = get().rooms.find((r) => r.id === roomId);
       let first = true;
       for (const original of files) {
         try {
-          const file = await preparePhoto(original, usePrefs.getState().sendHd ? 'hd' : 'standard');
+          const file = await preparePhoto(original, quality);
           const body = first ? caption : '';
           let payload: { blob: Blob; filename: string; encrypted?: boolean; envelope?: string } = { blob: file, filename: file.name || 'file' };
           if (room?.encrypted) {
@@ -714,6 +750,17 @@ export const useStore = create<State>((set, get) => {
       await get().loadContacts();
     },
 
+    setStatus(status) {
+      const me = get().me;
+      if (!me) return;
+      realtime.send({ t: 'presence.set', status, statusMessage: me.statusMessage });
+      set({ me: { ...me, status } });
+    },
+    async deleteChat(id) {
+      await api.deleteChat(id);
+      set((st) => ({ rooms: st.rooms.filter((r) => r.id !== id) }));
+      if (location.hash === `#/chat/${id}`) location.hash = '#/';
+    },
     async updateProfile(p) {
       const { user } = await api.updateMe(p);
       set((st) => ({ me: user, users: mergeUsers(st.users, [user]) }));
@@ -728,7 +775,8 @@ export const useStore = create<State>((set, get) => {
       set((st) => ({ e2ee: { ...st.e2ee, busy: true } }));
       try {
         const g: GroupState = await ensureGroupKey(loadOrCreateDevice(), { createIfMissing });
-        set({ e2ee: { status: g.status === 'ready' ? 'ready' : g.status === 'waiting' ? 'waiting' : 'none', key: g.key, kid: g.kid, busy: false } });
+        set({ e2ee: { status: g.status === 'ready' ? 'ready' : g.status === 'waiting' ? 'waiting' : 'none', key: g.key, kid: g.kid, keys: g.keys, busy: false } });
+        if (createIfMissing && g.key) void backUpNow().catch(() => undefined);
       } catch (e) {
         set((st) => ({ e2ee: { ...st.e2ee, busy: false } }));
         get().showToast(errorText(e));
@@ -736,8 +784,8 @@ export const useStore = create<State>((set, get) => {
     },
 
     text(m) {
-      const { key } = get().e2ee;
-      return decryptBody(m.roomId, m.body, key, null);
+      const { key, keys } = get().e2ee;
+      return decryptBody(m.roomId, m.body, key, null, keys);
     },
   };
 
@@ -759,11 +807,14 @@ export const useStore = create<State>((set, get) => {
     throw new ApiError(401, 'You signed in, but this browser did not keep the sign-in. Allow cookies for this site. On iPhone: Settings, Apps, Safari, turn off Block All Cookies, and use a normal tab, not a private one or the browser built into another app.');
   }
 
-  async function afterSignIn(): Promise<void> {
+  async function afterSignIn(password?: string): Promise<void> {
     void refreshPortable();
     realtime.start();
     await Promise.all([get().loadRooms(), get().loadContacts()]);
     // Join the encryption key if this account already has one (another device or phone hands it over).
-    void get().setupE2ee(false);
+    void get().setupE2ee(false).then(() => {
+      const me = get().me;
+      if (me) void backupSignedIn(me.id, password, () => void get().setupE2ee(false));
+    });
   }
 });
