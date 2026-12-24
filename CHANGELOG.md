@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- A device whose sound will not start no longer counts as a crash of the app. The next tap or key tries the sound again.
+
 ## 0.18.25
 
 - The web app is now called Hearth Live Messenger, on every page, in notifications and on the installed icon. Your settings, sign-in and saved stickers stay.
