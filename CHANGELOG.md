@@ -9,6 +9,7 @@
 - Screenshots stay sharp: with HD on they go as they are instead of being turned into a JPEG, and Standard does the same when a JPEG would be no smaller.
 - Calls come back quickly when you go from wifi to mobile data or the other way, with a sharp picture. If the line is gone for longer, the call says Reconnecting and keeps trying for ten minutes, where before it ended.
 - On a slow connection your camera sends one clearer picture, where before it dropped to a small, blocky one.
+- Text on a screen you share stays sharp on a slow connection. Before, it could stay small and blurry long after you stopped scrolling.
 - In a call each person's picture has a button that mutes them for you only. With a mouse it shows when you point at the picture; before it was only in that person's menu.
 
 ## 0.21.0

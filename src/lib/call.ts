@@ -309,7 +309,7 @@ export async function connectCall(): Promise<void> {
     refresh();
     void keepAwake();
     watchBattery(r);
-    line = holdLine(r);
+    line = holdLine(r, () => { const q = useCall.getState().shareQuality; return q ? SHARE_SPEC[q].giveWay : null; });
   } catch (e) {
     void owned?.disconnect().catch(() => undefined);
     if (attempt !== generation) return;
@@ -496,9 +496,9 @@ export const SHARE_QUALITIES: Array<{ id: ShareQuality; label: string }> = [
 ];
 
 const SHARE_SPEC = {
-  gaming: { fps: 60, bitrate: 9_000_000, hint: 'motion', degradation: 'maintain-framerate' },
-  everyday: { fps: 30, bitrate: 4_500_000, hint: 'motion', degradation: 'balanced' },
-  sharp: { fps: 15, bitrate: 3_500_000, hint: 'text', degradation: 'maintain-resolution' },
+  gaming: { fps: 60, bitrate: 9_000_000, hint: 'motion', giveWay: 'maintain-framerate' },
+  everyday: { fps: 30, bitrate: 4_500_000, hint: 'motion', giveWay: 'content' },
+  sharp: { fps: 15, bitrate: 3_500_000, hint: 'text', giveWay: 'maintain-resolution' },
 } as const;
 
 const SHARE_KEY = `${STORED}.share`;
@@ -526,7 +526,7 @@ export async function startScreenShare(choice: ShareChoice = savedShareChoice())
   const me = room.localParticipant;
   try {
     const capture: ScreenShareCaptureOptions = { audio: choice.sound, systemAudio: 'include', contentHint: spec.hint, resolution: { width: 1920, height: 1080, frameRate: spec.fps }, selfBrowserSurface: 'exclude', surfaceSwitching: 'include' };
-    const send: TrackPublishOptions = { screenShareEncoding: { maxBitrate: spec.bitrate, maxFramerate: spec.fps }, degradationPreference: spec.degradation, simulcast: false };
+    const send: TrackPublishOptions = { screenShareEncoding: { maxBitrate: spec.bitrate, maxFramerate: spec.fps }, degradationPreference: spec.giveWay === 'content' ? 'balanced' : spec.giveWay, simulcast: false };
     if (!me.getTrackPublication(Track.Source.ScreenShare)) {
       await me.setScreenShareEnabled(true, capture, send);
     } else {
