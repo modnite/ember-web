@@ -9,7 +9,7 @@ import { MediaViewer, documentKind } from './MediaViewer';
 
 type Tab = 'media' | 'files' | 'voice';
 const TABS: Array<[Tab, string]> = [['media', 'Photos and videos'], ['files', 'Files'], ['voice', 'Voice']];
-const tabOf = (a: RoomMediaItem): Tab => { const k = kind(a); return k === 'image' || k === 'video' ? 'media' : k === 'audio' ? 'voice' : 'files'; };
+const tabOf = (a: RoomMediaItem): Tab => { const k = kind(a); return k === 'image' || k === 'video' ? 'media' : k === 'voice' ? 'voice' : 'files'; };
 
 const month = (t: number): string => new Date(t).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 const day = (t: number): string => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -40,7 +40,8 @@ function Cell({ a, roomId, onOpen }: { a: RoomMediaItem; roomId: string; onOpen:
 /** One file or voice message in the list. */
 function FileRow({ a, roomId, who, onOpen }: { a: RoomMediaItem; roomId: string; who: string; onOpen: () => void }) {
   const { url, locked } = useAttachment(a, roomId);
-  if (kind(a) === 'audio') {
+  if (kind(a) === 'audio' && url) return <div className="shared-file voice"><AudioPlayer src={url} file={a} /><small>{who ? `${who} · ` : ''}{day(a.createdAt)}</small></div>;
+  if (kind(a) === 'voice') {
     return <div className="shared-file voice">{url ? <AudioPlayer src={url} /> : <Icon name={locked ? 'lock' : 'mic'} className="shared-ico" />}<small>{who ? `${who} · ` : ''}{day(a.createdAt)}</small></div>;
   }
   const about = <><Ext name={a.filename} /><span className="grow"><b>{a.filename || 'File'}</b><small>{fileSize(a.size)}{who ? ` · ${who}` : ''} · {day(a.createdAt)}</small></span></>;

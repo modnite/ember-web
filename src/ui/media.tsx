@@ -2,7 +2,7 @@ import { documentKind } from './MediaViewer';
 import { useEffect, useRef, useState } from 'react';
 import { attachmentUrl } from '../lib/api';
 import { decodeEnvelope, decryptBytes, openBytes, roomKeyFromGroup } from '../lib/crypto';
-import { fileSize, isSticker } from '../lib/format';
+import { fileSize, isRecording, isSticker, realType } from '../lib/format';
 import { useStore } from '../lib/store';
 import type { Attachment } from '../lib/types';
 import { Icon } from './kit';
@@ -56,20 +56,21 @@ export function useAttachment(a: Attachment, roomId: string): { url: string | nu
   return { url: state.url, locked: sealed && !key, failed: state.failed };
 }
 
-export const kind = (a: Attachment): 'image' | 'video' | 'audio' | 'file' => {
-  const m = (a.mime || '').toLowerCase();
-  // A sealed picture keeps its real type in the envelope, so the list can still draw it as a picture.
-  let real = m;
+/** What an attachment is shown as: 'voice' was recorded in Hearth, 'audio' is a sound file someone sent. */
+export const kind = (a: Attachment): 'image' | 'video' | 'voice' | 'audio' | 'file' => {
+  // A sealed file keeps its real type in the envelope.
+  let said = a.mime || '';
   if (a.encrypted && a.envelope) {
     try {
-      real = (decodeEnvelope(a.envelope).mime || m).toLowerCase();
+      said = decodeEnvelope(a.envelope).mime || said;
     } catch {
       /* unreadable envelope: shown as a file */
     }
   }
-  if (real.startsWith('image/')) return 'image';
-  if (real.startsWith('video/')) return 'video';
-  if (real.startsWith('audio/')) return 'audio';
+  const type = realType(a.filename, said, a.size);
+  if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('video/')) return 'video';
+  if (type.startsWith('audio/')) return isRecording(a.filename) ? 'voice' : 'audio';
   return 'file';
 };
 
@@ -77,13 +78,15 @@ export function AttachmentView({ a, roomId, onOpen }: { a: Attachment; roomId: s
   const { url, locked, failed } = useAttachment(a, roomId);
   const k = kind(a);
   const sticker = isSticker(a);
-  if (locked) return <div className="file-chip"><Icon name="lock" /><span><b>Sealed {k === 'file' ? 'file' : k}</b><small>{a.filename}</small></span></div>;
+  // An iPhone's HEIC, for one, only Safari draws: anywhere else it is a file.
+  const [undrawn, setUndrawn] = useState(false);
+  if (locked) return <div className="file-chip"><Icon name="lock" /><span><b>Sealed {k === 'voice' ? 'voice message' : k === 'audio' ? 'sound file' : k}</b><small>{a.filename}</small></span></div>;
   if (failed) return <div className="file-chip"><Icon name="file" /><span><b>Could not open</b><small>{a.filename}</small></span></div>;
-  if (k === 'image') {
+  if (k === 'image' && !undrawn) {
     const ratio = a.width && a.height ? { aspectRatio: `${a.width} / ${a.height}` } : undefined;
     return (
       <button type="button" className={`media${sticker ? ' sticker' : ''}`} style={{ ...ratio, width: sticker ? 160 : Math.min(a.width || 320, 320) }} onClick={() => url && onOpen(a, url)} aria-label={`Open ${a.filename}`}>
-        {url ? <img src={url} alt={a.filename} loading="lazy" decoding="async" draggable={false} /> : null}
+        {url ? <img src={url} alt={a.filename} loading="lazy" decoding="async" draggable={false} onError={() => { if (/\.(hei[cf]|avif|bmp)$/i.test(a.filename)) setUndrawn(true); }} /> : null}
       </button>
     );
   }
@@ -95,7 +98,9 @@ export function AttachmentView({ a, roomId, onOpen }: { a: Attachment; roomId: s
       </button>
     );
   }
-  if (k === 'audio') return url ? <AudioPlayer src={url} /> : null;
+  if (k === 'voice') return url ? <AudioPlayer src={url} /> : null;
+  if (k === 'audio') return url ? <AudioPlayer src={url} file={a} /> : null;
+
   if (documentKind(a) && url) return <button type="button" className="file-chip" onClick={() => onOpen(a, url)}><Icon name="file" /><span><b>{a.filename}</b><small>{fileSize(a.size)}</small></span></button>;
   return (
     <a className="file-chip" href={url ?? '#'} download={a.filename} style={{ textDecoration: 'none', color: 'inherit' }}>
@@ -107,14 +112,24 @@ export function AttachmentView({ a, roomId, onOpen }: { a: Attachment; roomId: s
 
 const mmss = (s: number): string => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 
-/** Voice messages: iOS needs the sound started from a tap and plays it inline, which is what a button and an audio element give. */
-export function AudioPlayer({ src }: { src: string }) {
+/** Voice messages, and sound files with their name and Save ([file]): iOS needs the sound started from a tap and plays it inline, which is what a button and an audio element give. */
+export function AudioPlayer({ src, file }: { src: string; file?: Attachment }) {
   const ref = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
   const [len, setLen] = useState(0);
+  const [failed, setFailed] = useState(false);
+  /** Moves to where the bar was pressed or dragged to. */
+  const seek = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const a = ref.current;
+    if (!a || !Number.isFinite(a.duration) || (e.type === 'pointermove' && !e.buttons)) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    a.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * a.duration;
+    setT(a.currentTime);
+  };
+  const bar = <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={Math.round(len) || 0} aria-valuenow={Math.round(t)}><i style={{ width: len ? `${Math.min(100, (t / len) * 100)}%` : 0 }} /></div>;
   return (
-    <div className="audio">
+    <div className={file ? 'audio named' : 'audio'}>
       <audio
         ref={ref}
         src={src}
@@ -125,12 +140,21 @@ export function AudioPlayer({ src }: { src: string }) {
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => { setPlaying(false); setT(0); }}
+        onError={() => setFailed(true)}
       />
       <button type="button" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { const a = ref.current; if (!a) return; if (a.paused) void a.play().catch(() => undefined); else a.pause(); }}>
         <Icon name={playing ? 'pause' : 'play'} />
       </button>
-      <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={Math.round(len) || 0} aria-valuenow={Math.round(t)}><i style={{ width: len ? `${Math.min(100, (t / len) * 100)}%` : 0 }} /></div>
-      <small>{mmss(playing || t > 0 ? t : len)}</small>
+      {file ? (
+        <>
+          <div className="about">
+            <b>{file.filename}</b>
+            <div className="seek" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }} onPointerMove={seek}>{bar}</div>
+            <small>{failed ? 'Could not play' : playing || t > 0 ? `${mmss(t)} / ${mmss(len)}` : fileSize(file.size)}</small>
+          </div>
+          <a className="save" href={src} download={file.filename} aria-label={`Save ${file.filename}`} title="Save"><Icon name="download" /></a>
+        </>
+      ) : <>{bar}<small>{failed ? 'Could not play' : mmss(playing || t > 0 ? t : len)}</small></>}
     </div>
   );
 }

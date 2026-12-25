@@ -46,6 +46,37 @@ export function fileSize(n: number): string {
 /** A sticker is an ordinary picture whose file name says so, so every other client shows it as a picture. */
 export const isSticker = (a: { filename: string }): boolean => /^sticker-.*\.(webp|png|gif)$/.test(a.filename);
 
+const VIDEO = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'wmv', 'asf', 'flv', 'mpg', 'mpeg', 'mts', 'm2ts', 'ogv', '3gp', '3g2', 'vob', 'dv'];
+const SOUND = ['mp3', 'm4a', 'm4b', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus', 'wma', 'aif', 'aiff', 'aifc', 'caf', 'amr', 'ape', 'wv', 'tta', 'mka'];
+const PHOTO = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
+const DRAWN = ['jpeg', 'jpg', 'pjpeg', 'png', 'x-png', 'apng', 'gif', 'webp', 'bmp', 'x-ms-bmp', 'heic', 'heif', 'avif'];
+const NOTES = ['mid', 'midi', 'kar', 'm3u', 'm3u8', 'pls'];
+const NOTE_TYPES = ['audio/midi', 'audio/mid', 'audio/x-midi', 'audio/mpegurl', 'audio/x-mpegurl', 'audio/x-scpls'];
+const OPAQUE = 'application/octet-stream';
+
+/**
+ * The type a file is treated as, small letters only. What the sender's system said is often missing or wrong, so the name helps, and types
+ * that only sound like a picture, video or sound (a playlist, a drawing program's file, TypeScript) are plain files. The desktop (models.rs)
+ * and Android apps (Models.kt) do the same; their docs/attachments/cases.json (copy in src/test/data) is tested against all three, so
+ * change them together.
+ */
+export function realType(name: string, mime: string, size: number): string {
+  const m = (mime.split(';')[0] ?? '').trim().toLowerCase();
+  const ext = (/\.([^.]*)$/.exec(name)?.[1] ?? '').toLowerCase();
+  if ((NOTES.includes(ext) && !m.startsWith('text/')) || NOTE_TYPES.includes(m)) return OPAQUE;
+  // Source code; a recording with this name is far larger.
+  if (ext === 'ts' && m.startsWith('video/') && size < 1048576) return OPAQUE;
+  if (m.startsWith('image/') && !DRAWN.includes(m.slice(6))) return OPAQUE;
+  const unsaid = ['', OPAQUE, 'application/x-matroska', 'application/ogg'].includes(m);
+  if (SOUND.includes(ext) && (unsaid || m.startsWith('video/'))) return ext === 'mp3' ? 'audio/mpeg' : `audio/${ext}`;
+  if (unsaid && VIDEO.includes(ext)) return 'video/mp4';
+  if (unsaid && PHOTO.includes(ext)) return `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+  return m || OPAQUE;
+}
+
+/** Recorded in a Hearth app, as opposed to a sound file someone sent: every version of every client names its recordings voice-<time>.<type>. */
+export const isRecording = (name: string): boolean => !name || /^voice-[0-9]+\.[a-z0-9]+$/i.test(name);
+
 export function lastActivity(room: Room): number {
   // A nudge is activity even when it carries no message: without this the room never moves up.
   return Math.max(room.lastMessage?.createdAt ?? 0, room.nudgedAt ?? 0, room.createdAt);
@@ -58,9 +89,10 @@ export const messagePreview = (m: Message | null | undefined, text: string): str
   const a = m.attachments[0];
   if (!a) return '';
   if (isSticker(a)) return 'Sticker';
-  if (a.mime.startsWith('image/')) return 'Photo';
-  if (a.mime.startsWith('video/')) return 'Video';
-  if (a.mime.startsWith('audio/')) return 'Voice message';
+  const type = realType(a.filename, a.mime, a.size);
+  if (type.startsWith('image/')) return 'Photo';
+  if (type.startsWith('video/')) return 'Video';
+  if (type.startsWith('audio/') && isRecording(a.filename)) return 'Voice message';
   return a.filename || 'File';
 };
 
