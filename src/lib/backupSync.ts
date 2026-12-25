@@ -14,7 +14,7 @@ import { STORED } from './storedNames';
 
 export type BackupNow = 'idle' | 'working' | 'restoring' | 'failed' | 'needsPassword';
 interface Account { key?: string; envelope?: Envelope; envelopeIsNew?: boolean; settingsRestored?: boolean; at?: number }
-interface Kept { enabled: boolean; accounts: Record<string, Account> }
+interface Kept { settingsOf?: string; enabled: boolean; accounts: Record<string, Account> }
 
 const KEY = `${STORED}.backup`;
 const DAY = 24 * 3600_000;
@@ -39,6 +39,13 @@ let user = '';
 let typed = '';
 const mine = (): Account => read().accounts[user] ?? {};
 const change = (p: Account): void => { edit((k) => { k.accounts[user] = { ...k.accounts[user], ...p }; }); if (p.at) useBackup.setState({ at: p.at }); };
+
+/**
+ * Whose settings this browser has: put back from their backup or already saved in it. They stay here after signing out, so signing in again must
+ * not put a backup's older ones over them.
+ */
+const settled = (): void => edit((k) => { k.settingsOf = user; });
+const settingsHere = (): boolean => { const { settingsOf } = read(); return settingsOf === undefined ? !!mine().settingsRestored : settingsOf === user; };
 
 let line: Promise<unknown> = Promise.resolve();
 /** One thing at a time. */
@@ -101,6 +108,7 @@ async function write(base: Content): Promise<void> {
   if (!key || !envelope) throw new NeedsPassword();
   await api.putBackup(backupName(), await sealBackup(merged(base), base64ToBytes(key), envelope));
   change({ envelopeIsNew: false, at: Date.now() });
+  settled();
   const old = await api.backups().then((l) => backupsOf(l.files).slice(KEEP)).catch(() => []);
   for (const name of old) await api.deleteBackup(name).catch(() => undefined);
 }
@@ -125,7 +133,7 @@ async function save(): Promise<boolean> {
   if (!envelopeIsNew && o.envelope && !same(o.envelope, envelope)) change({ key: bytesToBase64(o.key), envelope: o.envelope });
   const next = merged(o.content);
   // Which address it was last written from is no reason to write it again.
-  if (!envelopeIsNew && o.envelope && same({ ...next, server: 0 }, { ...o.content, server: 0 })) { change({ at: Date.now() }); return true; }
+  if (!envelopeIsNew && o.envelope && same({ ...next, server: 0 }, { ...o.content, server: 0 })) { change({ at: Date.now() }); settled(); return true; }
   await write(o.content);
   return true;
 }
@@ -139,12 +147,12 @@ async function putBack(sealed: string, password: string): Promise<void> {
     // Long enough to read.
     const [o] = await Promise.all([open(text, sealed), new Promise((r) => setTimeout(r, 1000))]);
     await takeKeys((o.content.e2eeKeys ?? {}) as Record<string, string>, typeof o.content.e2eeSecret === 'string' ? o.content.e2eeSecret : '');
-    if (!mine().settingsRestored && o.content.webSettings) {
+    if (!settingsHere() && o.content.webSettings) {
       // Whatever was changed here while this was going on stays as it was just set.
       const now = look();
       usePrefs.getState().set(Object.fromEntries(Object.entries(o.content.webSettings).filter(([k]) => same(now[k as keyof Prefs], before[k as keyof Prefs]))) as Partial<Prefs>);
     }
-    change({ settingsRestored: true });
+    settled();
     if (o.envelope && sealed === password) change({ key: bytesToBase64(o.key), envelope: o.envelope, envelopeIsNew: false });
     else change({ key: bytesToBase64(o.key), envelope: await wrapKey(o.key, password), envelopeIsNew: true });
     await save();
@@ -212,8 +220,9 @@ export function keepInSync(on: boolean): void {
   useBackup.setState({ enabled: on });
 }
 
-/** Nothing of the account stays in this browser after signing out. */
+/** Nothing of the account stays in this browser after signing out, only whose settings it has. */
 export function forgetBackup(): void {
+  if (user && settingsHere()) settled();
   edit((k) => { delete k.accounts[user]; });
   user = typed = '';
   useBackup.setState({ now: 'idle', at: 0 });
