@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New icon: a butterfly with four coloured wings, in the browser tab, on the home screen and when you sign in.
+
 ## 0.22.0
 
 - Voice notes can be turned off in Settings, under Chats. It counts for your account, on every device: the button stays Send, and nobody can send you a voice note. Needs server 1.10.0.
