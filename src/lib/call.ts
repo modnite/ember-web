@@ -13,6 +13,7 @@ import { playSound } from './sounds';
 import { usePrefs } from './prefs';
 import { useStore } from './store';
 import { ownRoomAudio } from './roomAudio';
+import { guardRoom } from './roomGuard';
 
 export interface CallPerson {
   identity: string;
@@ -248,6 +249,7 @@ export async function connectCall(): Promise<void> {
     if (attempt !== generation) { await r.disconnect(); return; }
     owned = r;
     room = r;
+    guardRoom(r, (e) => { if (room === r) useStore.getState().showToast(e.message || 'The camera or microphone could not be changed.'); });
     stopAudio = ownRoomAudio(r);
     installFrontFlip(r);
     for (const e of [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished, RoomEvent.ActiveSpeakersChanged]) r.on(e, refresh);
