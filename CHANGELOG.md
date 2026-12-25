@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Signing in again no longer puts older settings back. Doodles, HD and the rest stay as you left them in this browser.
+
 ## 0.21.0
 
 - Music and other sound files are no longer shown as voice messages. They have a player with the file's name, a bar you can drag, and Save. In the shared list they are under Files.
