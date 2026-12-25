@@ -882,3 +882,13 @@ button.file-chip { text-align: left; }
 .media.video video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .media.video .play { position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); color: #fff; }
 .media.video .play svg { width: 30px; height: 30px; fill: #fff; }
+
+/* The alarm (ui/Alarm.tsx). Two flashes a second: never faster than three, which can set off a seizure. */
+.alarm { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; color: #fff; background: #c4141c; animation: alarm-flash 0.5s steps(1, end) infinite; }
+@keyframes alarm-flash { 0%, 100% { background: #c4141c; } 50% { background: #1c0506; } }
+.alarm svg { width: min(34vw, 150px); height: min(34vw, 150px); flex: none; color: #ffd400; }
+.alarm h1 { margin: 0; font-size: clamp(44px, 11vw, 92px); line-height: 1; letter-spacing: 0.04em; color: #ffd400; }
+.alarm p { margin: 0; max-width: 22em; font-size: clamp(20px, 4.4vw, 32px); line-height: 1.35; font-weight: 600; }
+.alarm button { margin-top: 10px; padding: 12px 38px; border: 2px solid #fff; border-radius: 999px; background: #000; color: #fff; font: inherit; font-size: 18px; }
+.alarm button:disabled { opacity: 0.35; }
+@media (prefers-reduced-motion: reduce) { .alarm { animation: none; } }

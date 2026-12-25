@@ -11,6 +11,7 @@ import { onUpdateReady, reloadForUpdate } from '../lib/update';
 import { CallScreen, RingCard } from './Call';
 import { ChatList } from './ChatList';
 import { ChatScreen } from './ChatScreen';
+import { Alarm } from './Alarm';
 import { Desk } from './Desk';
 import type { Tab } from './Home';
 import { Login } from './Login';
@@ -184,6 +185,7 @@ export function App() {
           <SoloChat key={route.chatId} roomId={route.chatId} />
         </main>
         <CallScreen />
+        <Alarm />
         {toast ? <div className="toast" role="status" aria-live="polite">{toast.text}</div> : null}
       </div>
     );
@@ -206,6 +208,7 @@ export function App() {
       <EarlierPassword />
       <RingCard />
       <CallScreen />
+      <Alarm />
       {toast ? <div className="toast" role="status" aria-live="polite">{toast.text}</div> : null}
     </div>
   );

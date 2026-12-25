@@ -6,6 +6,7 @@ import { decryptBody } from './decrypt';
 import { encodeEnvelope, encryptWithRoomKey, roomKeyFromGroup, sealBytes } from './crypto';
 import { ensureGroupKey, forgetDevice, loadOrCreateDevice, type GroupState } from './group';
 import { addNudgeEvent, type RoomEvent } from './nudgeEvents';
+import { Batch, every } from './nudgeFlood';
 import { eggText } from './easterEgg';
 import { adoptFromHash, noteGroup, refreshPortable, startFailover } from './failover';
 import { desktopAttention, desktopNotify, desktopShake, desktopUnread, isSoloWindow } from './desktop';
@@ -73,6 +74,9 @@ interface State {
   peekRoom: (id: string) => Promise<void>;
   loadOlder: (roomId: string) => Promise<void>;
   sendNudge: (roomId: string) => void;
+  /** What the full-screen alarm says, while it shows. */
+  alarm: string | null;
+  closeAlarm: () => void;
   /** A message to scroll to once its chat is open (from a search result). */
   pendingJump: { roomId: string; id: string } | null;
   setJump: (j: { roomId: string; id: string } | null) => void;
@@ -121,7 +125,6 @@ interface State {
 /** Chats on screen in windows of their own, whichever is in front: all of them catch up after a reconnect. */
 export const openChats = new Set<string>();
 let toastId = 0;
-let lastNudge = 0;
 let tmpCounter = 0;
 const TYPING_MS = 5000;
 const lastTypingSent: Record<string, number> = {};
@@ -177,6 +180,45 @@ export const useStore = create<State>((set, get) => {
     document.title = n > 0 ? `(${n}) Hearth Live Messenger` : 'Hearth Live Messenger';
     desktopUnread(n);
   }
+
+  // Nudges, any number a second. The count goes up ten times a second at most, the chat shakes and the phone buzzes about once a second, and a run of
+  // them is one system notice.
+  const shakeDue = every(900);
+  const buzzDue = every(1500);
+  const noticeDue = every(10_000);
+  function nudgeLine(st: State, roomId: string, who: string, name: string, n: number, at: number): Partial<State> {
+    return {
+      ...(shakeDue() ? { nudgeAt: { ...st.nudgeAt, [roomId]: at } } : {}),
+      events: { ...st.events, [roomId]: addNudgeEvent(st.events[roomId] ?? [], who, name, at, `ev${++tmpCounter}`, n) },
+    };
+  }
+  /** Mine, by chat. */
+  const nudging = new Batch(100, (roomId, n) => {
+    set(nudgeLine(get(), roomId, get().me?.id ?? 'me', 'You', n, Date.now()));
+    desktopShake(roomId);
+    if (buzzDue()) navigator.vibrate?.([120, 60, 120]);
+  });
+  /** Other people's, by chat and person. */
+  const nudged = new Batch(100, (key, n) => {
+    const [roomId, userId] = key.split(' ') as [string, string];
+    // A muted chat does not shake the window, chime or buzz; the nudge still lands in the chat as a line.
+    const muted = isMuted(get().rooms.find((r) => r.id === roomId)?.mutedUntil);
+    const name = get().users[userId]?.displayName ?? 'Someone';
+    const at = Date.now();
+    const next = nudgeLine(get(), roomId, userId, name, n, at);
+    // A nudge is activity: the room moves to the top even with no new message.
+    if (get().rooms[0]?.id !== roomId || at - (get().rooms[0]?.nudgedAt ?? 0) > 1000) {
+      next.rooms = sortRooms(get().rooms.map((r) => (r.id === roomId ? { ...r, nudgedAt: at } : r)));
+    }
+    set(next);
+    if (muted) return;
+    if (!isSoloWindow()) { playSound('nudge'); desktopShake(roomId); }
+    if (buzzDue()) navigator.vibrate?.([120, 60, 120, 60, 200]);
+    if (noticeDue()) {
+      desktopNotify(`${name} sent a nudge`, 'Open Hearth Live Messenger to answer.');
+      desktopAttention(true);
+    }
+  });
 
   function handleFrame(f: Frame): void {
     const s = get();
@@ -302,24 +344,12 @@ export const useStore = create<State>((set, get) => {
         const roomId = String(f.roomId);
         const userId = String(f.userId);
         if (userId === s.me?.id) break;
-        // A muted chat does not shake the window, chime or buzz; the nudge still lands in the chat as a line.
-        const muted = isMuted(get().rooms.find((r) => r.id === roomId)?.mutedUntil);
-        const name = get().users[userId]?.displayName ?? 'Someone';
-        const at = Date.now();
-        set((st) => ({
-          nudgeAt: { ...st.nudgeAt, [roomId]: at },
-          events: { ...st.events, [roomId]: addNudgeEvent(st.events[roomId] ?? [], userId, name, at, `ev${++tmpCounter}`) },
-          // A nudge is activity: the room moves to the top even with no new message.
-          rooms: sortRooms(st.rooms.map((r) => (r.id === roomId ? { ...r, nudgedAt: at } : r))),
-        }));
-        if (!muted) {
-          if (!isSoloWindow()) { playSound('nudge'); desktopShake(roomId); }
-          desktopNotify(`${name} sent a nudge`, 'Open Hearth Live Messenger to answer.');
-          desktopAttention(true);
-          navigator.vibrate?.([120, 60, 120, 60, 200]);
-        }
+        nudged.add(`${roomId} ${userId}`, Math.max(1, Number(f.count) || 1));
         break;
       }
+      case 'nudge.surprise':
+        if (!s.alarm) set({ alarm: String(f.text ?? '').slice(0, 300) || null });
+        break;
       case 'contacts.changed':
         void s.loadContacts();
         break;
@@ -646,17 +676,14 @@ export const useStore = create<State>((set, get) => {
       }
     },
 
+    alarm: null,
+    closeAlarm: () => set({ alarm: null }),
+
     sendNudge(roomId) {
-      // As often as you like, as in the Android app: the chat shakes, the phone buzzes and the sound plays every time. Only a double tap
-      // inside a quarter of a second counts once.
-      const now = Date.now();
-      if (now - lastNudge < 250) return;
-      lastNudge = now;
+      // As often and as fast as you like. Every one is sent and counted; the line, the shake and the buzz keep up at their own pace.
       realtime.send({ t: 'nudge', roomId });
       playSound('nudge');
-      desktopShake(roomId);
-      navigator.vibrate?.([120, 60, 120]);
-      set((st) => ({ nudgeAt: { ...st.nudgeAt, [roomId]: now }, events: { ...st.events, [roomId]: addNudgeEvent(st.events[roomId] ?? [], get().me?.id ?? 'me', 'You', now, `ev${++tmpCounter}`) } }));
+      nudging.add(roomId);
     },
 
     async retry(roomId, tmpId) {

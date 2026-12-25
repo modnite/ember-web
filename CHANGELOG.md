@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0
+
+- Nudge as often and as fast as you like: no more pause between two of them, and every one counts. A flood no longer slows the page down.
+- Two people nudging at the same time keep one line each.
+
 ## 0.19.1
 
 - The message box matches the other apps: the emoji button has its space, its face smiles with a closed mouth, and the nudge sits in its round button.

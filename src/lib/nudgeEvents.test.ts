@@ -20,6 +20,17 @@ describe('nudge lines', () => {
     expect(e.map((x) => x.text)).toEqual(['Alex sent a nudge', 'You sent a nudge', 'You sent a nudge']);
   });
 
+  it('two people nudging at once keep one line each', () => {
+    let e: RoomEvent[] = [];
+    for (let i = 0; i < 10; i += 1) e = addNudgeEvent(e, i % 2 ? 'b' : 'a', i % 2 ? 'You' : 'Alex', i, `e${i}`);
+    expect(e.map((x) => x.text)).toEqual(['Alex sent a nudge ×5', 'You sent a nudge ×5']);
+  });
+
+  it('counts nudges that came in together', () => {
+    const e = addNudgeEvent(addNudgeEvent([], 'a', 'Alex', 0, 'e0', 3), 'a', 'Alex', 50, 'e1', 4);
+    expect(e.map((x) => x.text)).toEqual(['Alex sent a nudge ×7']);
+  });
+
   it('keeps at most thirty lines', () => {
     let e: RoomEvent[] = [];
     for (let i = 0; i < 80; i += 1) e = addNudgeEvent(e, `p${i}`, 'X', i * 100_000, `e${i}`);

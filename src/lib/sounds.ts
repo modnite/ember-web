@@ -170,3 +170,12 @@ export function ringUntilStopped(): () => void {
   const id = window.setInterval(() => playSound('ring'), 2600);
   return () => window.clearInterval(id);
 }
+
+/** The alarm, over and over for twenty seconds at most, or until stopped. It is as loud as the device is set to. Returns the stop function. */
+export function alarmUntilStopped(): () => void {
+  const a = new Audio('/sounds/alarm.wav');
+  a.loop = true;
+  void a.play().catch(() => undefined);
+  const t = window.setTimeout(() => a.pause(), 20_000);
+  return () => { window.clearTimeout(t); a.pause(); };
+}
