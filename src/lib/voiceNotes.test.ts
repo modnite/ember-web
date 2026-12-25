@@ -12,6 +12,9 @@ it('hides only voice notes that came after they were switched off', () => {
   expect(withoutHiddenVoiceNotes(msg(200, 'voice-1.aac', 'listen'), me)?.attachments).toEqual([]);
   expect(withoutHiddenVoiceNotes(msg(50, 'voice-1.aac'), me)?.attachments).toHaveLength(1);
   expect(withoutHiddenVoiceNotes(msg(200, 'song.flac'), me)?.attachments).toHaveLength(1);
+  const sealed = msg(200, 'voice-1.webm');
+  sealed.attachments[0]!.mime = 'application/octet-stream';
+  expect(withoutHiddenVoiceNotes(sealed, me)).toBeNull();
   expect(withoutHiddenVoiceNotes(msg(200, 'voice-1.aac'), user('Me'))?.attachments).toHaveLength(1);
   expect(withoutHiddenVoiceNotes({ ...msg(200, 'voice-1.aac'), userId: 'Me' }, me)?.attachments).toHaveLength(1);
 });

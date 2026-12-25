@@ -1,8 +1,8 @@
 import type { Attachment, Message, Room, User } from './types';
-import { isRecording, realType } from './format';
+import { isRecording } from './format';
 
-/** Recorded in a Hearth app, as opposed to a sound file someone sent. */
-export const isVoiceNote = (a: Attachment): boolean => realType(a.filename, a.mime, a.size).startsWith('audio/') && isRecording(a.filename);
+/** Recorded in a Hearth app, by its name as on the server. A sealed one carries no type of its own, so the type only rules out pictures and videos. */
+export const isVoiceNote = (a: Attachment): boolean => isRecording(a.filename) && !/^(image|video)\//i.test(a.mime);
 
 export const voiceNotesOff = (u?: User | null): boolean => !!u?.voiceNotesOffSince;
 
