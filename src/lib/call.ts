@@ -141,6 +141,8 @@ async function reassertMic(r: Room, want: boolean): Promise<void> {
 
 const mutedForMe = new Set<string>();
 
+export const isMutedForMe = (identity: string): boolean => mutedForMe.has(identity);
+
 export function toggleMuteForMe(identity: string): void {
   if (mutedForMe.has(identity)) mutedForMe.delete(identity);
   else mutedForMe.add(identity);

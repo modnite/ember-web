@@ -38,10 +38,16 @@ function Tile({ p, small, onClick, onLarge }: { p: CallPerson; small?: boolean; 
   const hasPicture = !!track && (p.camOn || screen);
   const name = p.isLocal ? 'You' : p.name;
   return (
-    <button type="button" className={`tile${p.speaking && !screen ? ' speaking' : ''}${mirror ? ' mirror' : ''}${screen || fitVideo ? ' contain' : ''}${hasPicture ? ' pictured' : ''}`} aria-label={screen ? `${name}, shared screen` : name} onClick={onClick} onDoubleClick={onLarge}>
+    <div className={`tile${p.speaking && !screen ? ' speaking' : ''}${mirror ? ' mirror' : ''}${screen || fitVideo ? ' contain' : ''}${hasPicture ? ' pictured' : ''}`}>
       {hasPicture ? <TrackVideo track={track} mirror={mirror} /> : <Avatar user={user} name={p.name} size={small ? 56 : 104} presence="online" />}
       <span className="label">{!screen && (!p.micOn || p.mutedByMe) ? <Icon name="micOff" className="mic-ico" /> : null}<span>{name}</span></span>
-    </button>
+      <button type="button" className="tile-press" aria-label={screen ? `${name}, shared screen` : name} onClick={onClick} onDoubleClick={onLarge} />
+      {!p.isLocal && !screen ? (
+        <button type="button" className="tile-mute" aria-pressed={p.mutedByMe} aria-label={p.mutedByMe ? `Unmute ${name} for me` : `Mute ${name} for me`} title={p.mutedByMe ? 'Unmute for me' : 'Mute for me'} onClick={() => toggleMuteForMe(p.identity)}>
+          <Icon name={p.mutedByMe ? 'volumeOff' : 'volume'} />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
