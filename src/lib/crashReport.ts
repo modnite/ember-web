@@ -26,11 +26,16 @@ export function reportError(error: unknown, extra: Record<string, unknown> = {})
   }).catch(() => undefined);
 }
 
+/** Something that was stopped on purpose (sound cut off when the page closes), or the developer tools shortcut the old desktop app refuses: nothing broke. */
+export function notACrash(reason: unknown): boolean {
+  return (reason instanceof DOMException && reason.name === 'AbortError') || /internal_toggle_devtools not allowed/.test(String((reason as Error | null)?.message ?? reason));
+}
+
 export function installCrashReporter(): void {
   window.addEventListener('error', (e) => {
     if (e.filename && !e.filename.startsWith(location.origin)) return;
     if (/ResizeObserver loop/.test(e.message)) return;
     reportError(e.error ?? e.message);
   });
-  window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
+  window.addEventListener('unhandledrejection', (e) => { if (!notACrash(e.reason)) reportError(e.reason); });
 }

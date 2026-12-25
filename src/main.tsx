@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { installCrashReporter } from './lib/crashReport';
+import { openLinksOutside } from './lib/desktop';
 import { listenForInstall } from './lib/install';
 import { usePrefs } from './lib/prefs';
 import { applyLook } from './lib/theme';
@@ -17,6 +18,7 @@ import { App } from './ui/App';
 installViewport();
 installCrashReporter();
 listenForInstall();
+openLinksOutside();
 unlockAudio();
 startServiceWorker();
 

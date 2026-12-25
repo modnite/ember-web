@@ -24,6 +24,21 @@ function ask(command: string, args: Record<string, unknown>): void {
   }
 }
 
+/**
+ * The first desktop app (Ember 0.5) catches clicks on web links with a command its own rules refuse, so a link did nothing. A new window is what it
+ * does open in the browser, so links ask for one before it gets to see the click.
+ */
+export function openLinksOutside(): void {
+  if (!isDesktop()) return;
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.altKey) return;
+    const a = (e.target as Element | null)?.closest?.('a');
+    if (!a || !/^https?:$/.test(a.protocol) || !(a.target === '_blank' || e.ctrlKey || e.shiftKey)) return;
+    e.preventDefault();
+    window.open(a.href, '_blank', 'noopener');
+  });
+}
+
 /** Whether a nudge moves the whole window. Wayland does not let an app move its own window, so there the chat shakes inside the window instead. */
 let nativeShake = isDesktop();
 if (isDesktop()) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1
+
+- Web links open in your browser again in the first desktop app (Ember 0.5), where a click on one did nothing.
+- Sound that is cut off while a call starts or ends no longer counts as a crash.
+- When your camera or microphone changes during a call and the new one can't be used, the app says so.
+
 ## 0.20.0
 
 - Nudge as often and as fast as you like: no more pause between two of them, and every one counts. A flood no longer slows the page down.
