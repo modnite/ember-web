@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Calls come back quickly when you go from wifi to mobile data or the other way, with a sharp picture. If the line is gone for longer, the call says Reconnecting and keeps trying for ten minutes, where before it ended.
+- On a slow connection your camera sends one clearer picture, where before it dropped to a small, blocky one.
+
 ## 0.21.0
 
 - Music and other sound files are no longer shown as voice messages. They have a player with the file's name, a bar you can drag, and Save. In the shared list they are under Files.

@@ -1,10 +1,10 @@
 import { STORED } from './storedNames';
 import {
-  ExternalE2EEKeyProvider, ParticipantEvent, RemoteParticipant, Room, RoomEvent, Track,
+  ConnectionState, DisconnectReason, ExternalE2EEKeyProvider, ParticipantEvent, RemoteParticipant, Room, RoomEvent, Track,
   type LocalAudioTrack, type LocalParticipant, type LocalTrack, type LocalVideoTrack, type Participant, type RoomOptions, type ScreenShareCaptureOptions, type TrackPublishOptions, type VideoCaptureOptions, type VideoTrack,
 } from 'livekit-client';
 import { create } from 'zustand';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { mediaKeyFromGroup } from './crypto';
 import { RoomFilter, canChangeBackground, type Background } from './background';
 import { installFrontFlip } from './frontCameraFlip';
@@ -14,6 +14,7 @@ import { usePrefs } from './prefs';
 import { useStore } from './store';
 import { ownRoomAudio } from './roomAudio';
 import { guardRoom } from './roomGuard';
+import { holdLine, type Line } from './callLine';
 
 export interface CallPerson {
   identity: string;
@@ -51,16 +52,19 @@ interface CallState {
   peerBattery: Record<string, { name: string; level: number }>;
   /** The call shrinks to a small window so the rest of the app can be used. */
   minimized: boolean;
+  /** The line dropped and the call is on its way back. */
+  reconnecting: boolean;
 }
 
 export const useCall = create<CallState>(() => ({
   phase: 'idle', roomId: null, joining: false, video: false, micOn: true, camOn: false, facing: 'user', canFlip: false, sharing: false, shareQuality: null,
-  error: null, startedAt: 0, people: [], lowBattery: null, peerBattery: {}, minimized: false,
+  error: null, startedAt: 0, people: [], lowBattery: null, peerBattery: {}, minimized: false, reconnecting: false,
 }));
 
 const set = useCall.setState;
 let room: Room | null = null;
 let stopAudio: (() => void) | null = null;
+let line: Line | null = null;
 let generation = 0;
 let wake: WakeLockSentinel | null = null;
 let battery: { stop: () => void } | null = null;
@@ -90,7 +94,7 @@ export function startCall(roomId: string, video: boolean, joining = false): Prom
     return Promise.resolve();
   }
   // A video call starts with the camera on; joining or answering starts the way the camera was left last time.
-  set({ phase: 'lobby', roomId, joining, video, micOn: true, camOn: video || rememberedCamera(), facing: 'user', error: null, people: [], lowBattery: null, peerBattery: {}, sharing: false, minimized: false });
+  set({ phase: 'lobby', roomId, joining, video, micOn: true, camOn: video || rememberedCamera(), facing: 'user', error: null, people: [], lowBattery: null, peerBattery: {}, sharing: false, minimized: false, reconnecting: false });
   return Promise.resolve();
 }
 
@@ -167,7 +171,8 @@ function personOf(p: Participant, local: boolean): CallPerson {
 }
 
 function refresh(): void {
-  if (!room) return;
+  // While a dropped call is on its way back the room is empty: who was in it stays on screen, and my microphone and camera stay chosen.
+  if (!room || room.state !== ConnectionState.Connected) return;
   for (const p of room.remoteParticipants.values()) p.setVolume(mutedForMe.has(p.identity) ? 0 : 1);
   const people = [personOf(room.localParticipant, true), ...[...room.remoteParticipants.values()].map((p) => personOf(p, false))];
   const localCam = room.localParticipant.getTrackPublication(Track.Source.Camera);
@@ -270,9 +275,15 @@ export async function connectCall(): Promise<void> {
         /* not a battery message */
       }
     });
-    r.on(RoomEvent.Disconnected, () => { if (room === r && useCall.getState().phase === 'connected') void leaveCall(false); });
+    r.on(RoomEvent.Disconnected, (reason) => {
+      if (room !== r || rejoining || useCall.getState().phase !== 'connected') return;
+      if (reason !== undefined && FINAL.includes(reason)) void leaveCall(false);
+      else void rejoin(r, roomId, attempt);
+    });
+    r.on(RoomEvent.Reconnecting, () => { if (room === r) set({ reconnecting: true }); });
+    r.on(RoomEvent.SignalReconnecting, () => { if (room === r) set({ reconnecting: true }); });
     // A reconnected session keeps the published track, but the device behind it may be gone.
-    r.on(RoomEvent.Reconnected, () => { void reassertMic(r, useCall.getState().micOn); });
+    r.on(RoomEvent.Reconnected, () => { if (room === r) { set({ reconnecting: false }); refresh(); } void reassertMic(r, useCall.getState().micOn); });
     if (!s.joining) realtime.send({ t: 'call.start', roomId });
     const { url, token } = await api.callToken(roomId);
     if (attempt !== generation) return;
@@ -296,6 +307,7 @@ export async function connectCall(): Promise<void> {
     refresh();
     void keepAwake();
     watchBattery(r);
+    line = holdLine(r);
   } catch (e) {
     void owned?.disconnect().catch(() => undefined);
     if (attempt !== generation) return;
@@ -305,8 +317,61 @@ export async function connectCall(): Promise<void> {
   }
 }
 
+/** The call was ended on purpose: it was closed, I was taken out of it, or I joined it somewhere else. */
+const FINAL = [DisconnectReason.CLIENT_INITIATED, DisconnectReason.DUPLICATE_IDENTITY, DisconnectReason.PARTICIPANT_REMOVED, DisconnectReason.ROOM_DELETED, DisconnectReason.ROOM_CLOSED];
+const GIVE_UP = 10 * 60_000;
+let rejoining = false;
+
+/** The line was gone for longer than LiveKit tries. The call goes on for the others, so it is joined again until that works or I leave. */
+async function rejoin(r: Room, roomId: string, attempt: number): Promise<void> {
+  const { micOn, camOn } = useCall.getState();
+  const since = Date.now();
+  rejoining = true;
+  // The picture that stood still is gone; the name and avatar stay.
+  set((s) => ({ reconnecting: true, sharing: false, people: s.people.map((p) => ({ ...p, camera: undefined, screen: undefined, speaking: false })) }));
+  try {
+    for (let n = 0; attempt === generation && Date.now() - since < GIVE_UP; n++) {
+      if (n > 0) await waitForNetwork(Math.min(1000 * 2 ** (n - 1), 10_000));
+      if (attempt !== generation) return;
+      try {
+        const { url, token } = await api.callToken(roomId);
+        if (attempt !== generation) return;
+        await r.connect(url, token);
+      } catch (e) {
+        // Not in this chat any more.
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) break;
+        console.warn('call: could not join again yet', e);
+        continue;
+      }
+      if (attempt !== generation) { await r.disconnect(); return; }
+      rejoining = false;
+      realtime.send({ t: 'call.join', roomId });
+      await Promise.allSettled([
+        reassertMic(r, micOn),
+        camOn ? r.localParticipant.setCameraEnabled(true, cameraOptions()).catch(cameraRefused) : Promise.resolve(),
+      ]);
+      if (attempt === generation) { set({ reconnecting: false }); refresh(); }
+      return;
+    }
+  } finally {
+    if (attempt === generation) rejoining = false;
+  }
+  if (attempt === generation) await leaveCall();
+}
+
+/** Waits [ms], or less when the network comes back before that. */
+function waitForNetwork(ms: number): Promise<void> {
+  return new Promise((done) => {
+    const go = (): void => { clearTimeout(timer); window.removeEventListener('online', go); done(); };
+    const timer = setTimeout(go, ms);
+    window.addEventListener('online', go);
+  });
+}
+
 export async function leaveCall(playEnd = true): Promise<void> {
   generation++;
+  rejoining = false;
+  line?.stop(); line = null;
   stopAudio?.(); stopAudio = null;
   mutedForMe.clear();
   const { roomId } = useCall.getState();
@@ -318,7 +383,7 @@ export async function leaveCall(playEnd = true): Promise<void> {
   const r = room;
   room = null;
   await r?.disconnect().catch(() => undefined);
-  set({ phase: 'idle', roomId: null, people: [], sharing: false, lowBattery: null, peerBattery: {}, minimized: false });
+  set({ phase: 'idle', roomId: null, people: [], sharing: false, lowBattery: null, peerBattery: {}, minimized: false, reconnecting: false });
   if (playEnd) playSound('end');
 }
 
@@ -329,7 +394,7 @@ export function dismissError(): void {
 }
 
 export async function toggleMic(): Promise<void> {
-  if (!room) return;
+  if (!room || rejoining) return;
   await room.localParticipant.setMicrophoneEnabled(!room.localParticipant.isMicrophoneEnabled).catch((e: Error) => useStore.getState().showToast(e.message));
   refresh();
 }
@@ -358,6 +423,7 @@ function backgroundFailed(): void {
 
 /** Take the camera out of the call altogether; the next time it opens with the choices made by then. */
 async function dropCamera(): Promise<void> {
+  await line?.settled();
   const track = room?.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
   if (room && track) await room.localParticipant.unpublishTrack(track, true).catch(() => undefined);
 }
@@ -391,7 +457,8 @@ export async function chooseDevice(kind: MediaDeviceKind, id: string): Promise<v
 }
 
 export async function toggleCamera(): Promise<void> {
-  if (!room) return;
+  if (!room || rejoining) return;
+  await line?.settled();
   rememberCamera(room.localParticipant.getTrackPublication(Track.Source.Camera)?.isMuted !== false);
   const on = room.localParticipant.getTrackPublication(Track.Source.Camera)?.isMuted === false;
   await room.localParticipant.setCameraEnabled(!on, cameraOptions()).catch(cameraRefused);
@@ -399,7 +466,8 @@ export async function toggleCamera(): Promise<void> {
 }
 
 export async function flipCamera(): Promise<void> {
-  if (!room) return;
+  if (!room || rejoining) return;
+  await line?.settled();
   const next = useCall.getState().facing === 'user' ? 'environment' : 'user';
   const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
   try {
