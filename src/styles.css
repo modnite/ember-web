@@ -533,7 +533,7 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .find-row small { color: var(--h-text-soft); font-size: 12.5px; flex: none; }
 .find-row mark { background: var(--h-notice-fill); color: inherit; box-shadow: 0 0 0 1px var(--h-notice-edge); border-radius: 2px; }
 .sheet .body > .section-title { padding-left: 0; padding-right: 0; }
-.composer .icon-btn.nudge { width: 36px; height: 36px; margin: 8px 3px; background: var(--bg); border: 1px solid var(--h-input-line); }
+.composer .icon-btn.nudge { width: 36px; height: 36px; margin: 8px 3px; }
 .composer .icon-btn.nudge svg { width: 29px; height: 29px; flex: none; }
 @media (min-width: 900px) { .composer .tilt { transform: none; } }
 .pop .react-bar { padding: 4px 6px 6px; gap: 1px; border-bottom: 1px solid var(--h-line-menu); margin-bottom: 4px; }
