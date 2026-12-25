@@ -1,6 +1,6 @@
 {
   "name": "hearth-web",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "private": true,
   "type": "module",
   "description": "Hearth Live Messenger in the browser: a messenger client for a Hearth server, installable as a PWA.",

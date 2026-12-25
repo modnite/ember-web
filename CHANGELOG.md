@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0
+
+- Music and other sound files are no longer shown as voice messages. They have a player with the file's name, a bar you can drag, and Save. In the shared list they are under Files.
+- Sound files sent without a type, and .m4a files marked as video, are recognised by their name.
+- Playlists, MIDI, Photoshop, TIFF and SVG files, and TypeScript files taken for videos, are shown as files.
+- A picture your browser can't draw, such as an iPhone's HEIC, is shown as a file you can save.
+
 ## 0.20.1
 
 - Web links open in your browser again in the first desktop app (Ember 0.5), where a click on one did nothing.
