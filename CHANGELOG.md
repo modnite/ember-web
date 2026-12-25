@@ -4,6 +4,7 @@
 
 - Nudge as often and as fast as you like: no more pause between two of them, and every one counts. A flood no longer slows the page down.
 - Two people nudging at the same time keep one line each.
+- The nudge button in the message box is just the face, without a circle around it.
 
 ## 0.19.1
 
