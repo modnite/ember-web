@@ -14,6 +14,8 @@ async function fakeCall(page: Page, n: number, minimized = false): Promise<void>
   await page.evaluate(async ({ n, minimized }) => {
     const load = (path: string): Promise<any> => import(/* @vite-ignore */ path); // eslint-disable-line
     const { useCall } = await load('/src/lib/call.ts');
+    const { useStore } = await load('/src/lib/store.ts');
+    while (!useStore.getState().rooms.length) await new Promise((r) => setTimeout(r, 50)); // the chats come in after the sign-in
     const colors = ['#2a6', '#a42', '#46b', '#b84', '#7a3', '#d37', '#389', '#c52', '#5a8'];
     const track = (i: number) => {
       const c = document.createElement('canvas');
@@ -39,6 +41,21 @@ for (const n of [2, 3, 5, 7]) {
     for (const [w, h] of tiles) { expect(w!).toBeGreaterThan(140); expect(h!).toBeGreaterThan(140); }
   });
 }
+
+test('mute somebody for yourself on their picture', async ({ page }, info) => {
+  await signIn(page);
+  await fakeCall(page, 3);
+  await expect(page.locator('.tile-mute')).toHaveCount(2); // never on your own
+  const tile = page.locator('.tile').nth(1);
+  if (info.project.name === 'desktop') await tile.hover();
+  const mute = tile.getByRole('button', { name: 'Mute Person 1 for me' });
+  await expect(mute).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: `test-results/${info.project.name}-call-mute.png` });
+  await mute.click();
+  // the press reaches the sound, not the tile's own menu under it
+  await expect(page.locator('.call-panel.person')).toHaveCount(0);
+  expect(await page.evaluate(async (path) => ((await import(/* @vite-ignore */ path)) as { isMutedForMe: (id: string) => boolean }).isMutedForMe('u1:d'), '/src/lib/call.ts')).toBe(true);
+});
 
 test('fit or fill, and the small window', async ({ page }, info) => {
   await signIn(page);
