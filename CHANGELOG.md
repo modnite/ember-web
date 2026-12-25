@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0
+
+- Send files up to 2 GB. Big ones go in pieces, so a connection that drops for a moment no longer loses the file, and you see how far it is. Encrypted chats stay at 200 MB.
+
 ## 0.20.1
 
 - Web links open in your browser again in the first desktop app (Ember 0.5), where a click on one did nothing.

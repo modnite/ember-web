@@ -1,6 +1,7 @@
 import { oneLine } from './formatting';
 import { create } from 'zustand';
 import { api, ApiError, onAuthLost } from './api';
+import { PIECES_FROM, SEALED_MAX, uploadInPieces } from './pieces';
 import { backUpNow, backupSignedIn, forgetBackup } from './backupSync';
 import { decryptBody } from './decrypt';
 import { encodeEnvelope, encryptWithRoomKey, roomKeyFromGroup, sealBytes } from './crypto';
@@ -659,11 +660,25 @@ export const useStore = create<State>((set, get) => {
           if (room?.encrypted) {
             const { key, kid } = get().e2ee;
             if (!key || !kid) throw new Error('Set up encryption in this browser first.');
+            if (file.size > SEALED_MAX) throw new Error('Files in an encrypted chat can be up to 200 MB.');
             const bytes = new Uint8Array(await file.arrayBuffer());
             const sealed = sealBytes(roomKeyFromGroup(key, roomId, 'file'), kid, bytes, file.type);
             payload = { blob: new Blob([sealed.data as BlobPart], { type: 'application/octet-stream' }), filename: file.name || 'file', encrypted: true, envelope: encodeEnvelope(sealed.envelope) };
           }
-          const { message } = await api.upload(roomId, payload, body ? seal(room, body) : '');
+          const words = body ? seal(room, body) : '';
+          // A big file goes in pieces, and says how far it is.
+          let shown: string | null = null;
+          const progress = (done: number, size: number): void => {
+            shown = `Sending ${payload.filename}: ${Math.floor((done * 100) / size)}%`;
+            set({ toast: { id: ++toastId, text: shown } });
+          };
+          let sent: { message: Message } | null = null;
+          try {
+            if (payload.blob.size > PIECES_FROM) sent = await uploadInPieces(roomId, { ...payload, body: words }, progress);
+          } finally {
+            if (shown !== null && get().toast?.text === shown) set({ toast: null });
+          }
+          const { message } = sent ?? (await api.upload(roomId, payload, words));
           set((st) => ({
             messages: { ...st.messages, [roomId]: upsertMessage(st.messages[roomId] ?? [], message) },
             rooms: sortRooms(st.rooms.map((r) => (r.id === roomId ? { ...r, lastMessage: message } : r))),
