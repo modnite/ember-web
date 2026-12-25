@@ -1,5 +1,5 @@
 // How a photo is sent: Standard is smaller and sends faster, HD keeps much more detail. Neither is the untouched original.
-// The numbers and the rules follow the Android app (data/MediaCompressor.kt). Videos are sent as they are: a browser cannot shrink them well.
+// The numbers and the rules follow the Android app (data/MediaCompressor.kt). Videos: videoSend.ts.
 
 export type Quality = 'standard' | 'hd';
 

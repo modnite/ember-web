@@ -24,7 +24,7 @@ export interface Prefs {
   /** Flip the front camera before sending (for phones whose camera hands over an already flipped picture). Auto means: Samsung models. */
   flipFront: 'auto' | 'on' | 'off';
   crashReports: boolean;
-  /** Photos go out in HD (more detail, larger) instead of Standard. */
+  /** Photos and videos go out in HD (more detail, larger) instead of Standard. */
   sendHd: boolean;
   /** "Mira says:" above each run of messages. */
   says: boolean;

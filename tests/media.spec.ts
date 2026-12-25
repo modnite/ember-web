@@ -122,6 +122,31 @@ test('appearance: black theme, accent colour and wallpaper apply and stay', asyn
   await page.evaluate(() => localStorage.removeItem('ember.prefs'));
 });
 
+test('videos go out smaller, whole or without their sound', async ({ page }) => {
+  await openChat(page);
+  type Sent = { id: string; name: string; size: number; mime: string };
+  const last = (): Promise<Sent | null> => page.evaluate(async () => {
+    const { rooms } = await (await fetch('/api/rooms')).json();
+    const a = rooms.find((r: { name: string }) => r.name === 'Weekend plans').lastMessage?.attachments?.[0];
+    return a ? { id: a.id, name: a.filename, size: a.size, mime: a.mime } : null;
+  });
+  const send = async (before: () => Promise<void>): Promise<Sent> => {
+    const old = (await last())?.id;
+    await page.locator('input[type=file][accept="image/*,video/*"]').first().setInputFiles('tests/fixtures/big.mp4'); // 2.7 MB
+    await expect(page.getByRole('button', { name: 'Send in HD' })).toBeVisible();
+    await before();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect.poll(async () => { const a = await last(); return a && a.id !== old ? a.name : ''; }, { timeout: 40_000 }).toBe('big.mp4');
+    await expect(page.getByText(/^Compressing/)).toHaveCount(0);
+    return (await last())!;
+  };
+  const whole = await send(async () => undefined);
+  expect(whole.mime).toBe('video/mp4');
+  expect(whole.size).toBeLessThan(1_000_000);
+  const silent = await send(() => page.getByRole('button', { name: /sound/i }).first().click());
+  expect(silent.size).toBeLessThan(whole.size);
+});
+
 test('photos go out as Standard (1600) or HD (up to 4096)', async ({ page }) => {
   await openChat(page);
   const widthOfLast = async (): Promise<number> => {
@@ -137,7 +162,7 @@ test('photos go out as Standard (1600) or HD (up to 4096)', async ({ page }) => 
   // The setting follows the account, so an earlier run may have left it on.
   const hd = async (on: boolean): Promise<void> => {
     await page.goto('/#/settings');
-    const row = page.getByRole('switch', { name: 'Send photos in HD' });
+    const row = page.getByRole('switch', { name: 'Send photos and videos in HD' });
     await page.waitForTimeout(1500);
     await row.setChecked(on);
     await backToChat(page);

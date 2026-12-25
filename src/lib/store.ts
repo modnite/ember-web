@@ -17,6 +17,7 @@ import { playSound } from './sounds';
 import { isMuted } from './mute';
 import { noteReaction } from './emojiUse';
 import { preparePhoto, type Quality } from './photo';
+import { prepareVideo } from './videoSend';
 import { usePrefs } from './prefs';
 import type { ActiveCall, AuthConfig, Contacts, IncomingRing, Message, Room, ServerInfo, User } from './types';
 
@@ -654,7 +655,21 @@ export const useStore = create<State>((set, get) => {
       let first = true;
       for (const original of files) {
         try {
-          const file = await preparePhoto(original, quality);
+          // What is being done to a file that takes a while, and how far it is.
+          let shown: string | null = null;
+          const say = (doing: string, name: string, part: number): void => {
+            const text = `${doing} ${name}: ${Math.floor(part * 100)}%`;
+            if (text === shown) return;
+            shown = text;
+            set({ toast: { id: ++toastId, text } });
+          };
+          const said = (): void => { if (shown !== null && get().toast?.text === shown) set({ toast: null }); };
+          let file: File;
+          try {
+            file = await prepareVideo(await preparePhoto(original, quality), quality, null, (part) => say('Compressing', original.name, part));
+          } finally {
+            said();
+          }
           const body = first ? caption : '';
           let payload: { blob: Blob; filename: string; encrypted?: boolean; envelope?: string } = { blob: file, filename: file.name || 'file' };
           if (room?.encrypted) {
@@ -667,16 +682,12 @@ export const useStore = create<State>((set, get) => {
           }
           const words = body ? seal(room, body) : '';
           // A big file goes in pieces, and says how far it is.
-          let shown: string | null = null;
-          const progress = (done: number, size: number): void => {
-            shown = `Sending ${payload.filename}: ${Math.floor((done * 100) / size)}%`;
-            set({ toast: { id: ++toastId, text: shown } });
-          };
+          const progress = (done: number, size: number): void => say('Sending', payload.filename, done / size);
           let sent: { message: Message } | null = null;
           try {
             if (payload.blob.size > PIECES_FROM) sent = await uploadInPieces(roomId, { ...payload, body: words }, progress);
           } finally {
-            if (shown !== null && get().toast?.text === shown) set({ toast: null });
+            said();
           }
           const { message } = sent ?? (await api.upload(roomId, payload, words));
           set((st) => ({
