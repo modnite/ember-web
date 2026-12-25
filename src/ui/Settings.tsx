@@ -79,7 +79,7 @@ export function Settings({ onTab, onOpen }: { onTab: (t: Tab) => void; onOpen: (
         </Group>
 
         <Group title="Chats">
-          <Toggle title="Send photos in HD" checked={prefs.sendHd} onChange={(v) => set('sendHd', v)} />
+          <Toggle title="Send photos and videos in HD" checked={prefs.sendHd} onChange={(v) => set('sendHd', v)} />
           <Toggle title="Nudge button" checked={prefs.nudgeButton} onChange={(v) => set('nudgeButton', v)} />
           <Toggle title="Read messages aloud" checked={prefs.readAloud} onChange={(v) => set('readAloud', v)} />
           {prefs.readAloud ? (

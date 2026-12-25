@@ -7,7 +7,7 @@ import {
 import { usePrefs } from '../lib/prefs';
 import { hasAlpha, type Quality } from '../lib/photo';
 import { useStore } from '../lib/store';
-import { cutVideo, secondsText } from '../lib/videoCut';
+import { prepareVideo, secondsText } from '../lib/videoSend';
 import { Icon, type IconName } from './kit';
 
 /** A picture or video that can be looked at before it is sent. */
@@ -94,7 +94,7 @@ export function SendScreen({ first, caption, onSend, onClose }: { first: File[];
       const out: File[] = [];
       for (const i of items) {
         const e = i.states[i.at];
-        if (i.video && (i.muted || (i.cut && (i.cut.start > 0.05 || i.cut.end < i.length - 0.05)))) out.push(await cutVideo(i.file, i.cut?.start ?? 0, i.cut?.end ?? i.length, i.muted, (p) => setBusy(p)));
+        if (i.video && (i.muted || (i.cut && (i.cut.start > 0.05 || i.cut.end < i.length - 0.05)))) out.push(await prepareVideo(i.file, hd ? 'hd' : 'standard', { start: i.cut?.start ?? 0, end: i.cut?.end ?? i.length, muted: i.muted }, (p) => setBusy(p)));
         else if (i.photo && e && !untouched(e)) out.push(await renderPhoto(i.photo.img, i.photo.long, e, i.file.name, i.photo.alpha));
         else out.push(i.file);
       }
@@ -106,7 +106,7 @@ export function SendScreen({ first, caption, onSend, onClose }: { first: File[];
   }
 
   const edit = item.photo ? item.states[item.at] : undefined;
-  const photos = items.some((i) => !i.video && editable(i.file));
+  const shrinks = items.some((i) => i.video || editable(i.file));
   const button = (icon: IconName | string, label: string, act: () => void, p: { on?: boolean; off?: boolean; go?: boolean } = {}): ReactNode => (
     <button type="button" className={`s-btn${p.on ? ' on' : ''}${p.go ? ' go' : ''}`} aria-label={label} title={label} disabled={p.off} onClick={act}>{icon.startsWith('M') ? <Line d={icon} /> : <Icon name={icon as IconName} />}</button>
   );
@@ -140,7 +140,7 @@ export function SendScreen({ first, caption, onSend, onClose }: { first: File[];
             <input ref={add} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addMore(e.target.files); e.target.value = ''; }} />
           </div>
           <form className="s-send" onSubmit={(e) => { e.preventDefault(); if (busy === null) void send(); }}>
-            <span className="s-words"><input value={words} onChange={(e) => setWords(e.target.value)} placeholder="Message" aria-label="Message" />{photos ? <button type="button" className="s-hd" aria-pressed={hd} aria-label="Send in HD" onClick={() => setHd(!hd)}>HD</button> : null}</span>
+            <span className="s-words"><input value={words} onChange={(e) => setWords(e.target.value)} placeholder="Message" aria-label="Message" />{shrinks ? <button type="button" className="s-hd" aria-pressed={hd} aria-label="Send in HD" onClick={() => setHd(!hd)}>HD</button> : null}</span>
             <button type="submit" className="s-go" aria-label="Send" disabled={busy !== null}>{busy === null ? <Icon name="send" /> : <span className="s-busy">{busy > 0 ? `${Math.round(busy * 100)}%` : '…'}</span>}</button>
           </form>
         </>

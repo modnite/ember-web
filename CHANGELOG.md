@@ -7,6 +7,7 @@
 - Playlists, MIDI, Photoshop, TIFF and SVG files, and TypeScript files taken for videos, are shown as files.
 - A picture your browser can't draw, such as an iPhone's HEIC, is shown as a file you can save.
 - Send files up to 2 GB. Big ones go in pieces, so a connection that drops for a moment no longer loses the file, and you see how far it is. Encrypted chats stay at 200 MB.
+- Videos are made smaller in your browser before they are sent: 720p, or 1080p with HD on. A video that wouldn't get smaller goes as it is, and one you cut is made smaller in the same go.
 
 ## 0.20.1
 
