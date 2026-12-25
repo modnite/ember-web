@@ -8,16 +8,15 @@ export interface RoomEvent {
   count?: number;
 }
 
-/** The same person nudging again within a minute of their last nudge raises the count of that line instead of adding another. */
+/** The same person nudging again within a minute of their last nudge raises the count of that line and moves it down to now, also when others nudged in between. */
 export const NUDGE_MERGE_MS = 60_000;
 const MAX_EVENTS = 30;
 
-/** `events` is oldest first. `name` is what the line says ("You", "Alex"). */
-export function addNudgeEvent(events: RoomEvent[], who: string, name: string, now: number, id: string): RoomEvent[] {
-  const last = events[events.length - 1];
-  if (last && last.who === who && last.count && now - last.at < NUDGE_MERGE_MS) {
-    const count = last.count + 1;
-    return [...events.slice(0, -1), { ...last, text: `${name} sent a nudge ×${count}`, at: now, count }];
-  }
-  return [...events, { id, text: `${name} sent a nudge`, at: now, who, count: 1 }].slice(-MAX_EVENTS);
+/** `events` is oldest first. `name` is what the line says ("You", "Alex"), `n` how many nudges came in together. */
+export function addNudgeEvent(events: RoomEvent[], who: string, name: string, now: number, id: string, n = 1): RoomEvent[] {
+  const last = events.filter((e) => e.who === who && e.count).pop();
+  const going = last && now - last.at < NUDGE_MERGE_MS ? last : null;
+  const count = (going?.count ?? 0) + n;
+  const line = { id: going?.id ?? id, text: count > 1 ? `${name} sent a nudge ×${count}` : `${name} sent a nudge`, at: now, who, count };
+  return [...events.filter((e) => e !== going), line].slice(-MAX_EVENTS);
 }

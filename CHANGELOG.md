@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0
+
+- Nudge as often and as fast as you like: no more pause between two of them, and every one counts. A flood no longer slows the page down.
+- Two people nudging at the same time keep one line each.
+
 ## 0.19.0
 
 - The web app has the Hearth look of the Android and desktop apps: the same colours, icon, sign-in page, chat list, chat, settings and call page. Light, dark and black.
