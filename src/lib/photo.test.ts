@@ -1,13 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_QUICK, noteReaction, quickReactions } from './emojiUse';
-import { fitSize, jpegName, photoEdge, photoJpeg } from './photo';
+import { fitSize, jpegName, keepsOriginal, photoEdge, photoJpeg } from './photo';
 
 describe('photo quality', () => {
   it('uses the same numbers as the Android app', () => {
-    expect(photoEdge('standard')).toBe(1600);
+    expect(photoEdge('standard')).toBe(2048);
     expect(photoEdge('hd')).toBe(4096);
-    expect(photoJpeg('standard')).toBe(0.8);
+    expect(photoJpeg('standard')).toBe(0.85);
     expect(photoJpeg('hd')).toBe(0.92);
+  });
+  it('keeps a screenshot as it is in HD, and anything a JPEG would not make smaller', () => {
+    expect(keepsOriginal('image/png', 900_000, 1920, 400_000, 'hd')).toBe(true);
+    expect(keepsOriginal('image/png', 900_000, 1920, 400_000, 'standard')).toBe(false);
+    expect(keepsOriginal('image/png', 100_000, 1920, 400_000, 'standard')).toBe(true);
+    expect(keepsOriginal('image/png', 9_000_000, 4000, 2_000_000, 'hd')).toBe(false);
+    expect(keepsOriginal('image/jpeg', 900_000, 1920, 400_000, 'hd')).toBe(false);
+    expect(keepsOriginal('image/heic', 100_000, 1920, 400_000, 'hd')).toBe(false);
   });
   it('never enlarges, and keeps the proportions when it shrinks', () => {
     expect(fitSize(800, 600, 1600)).toEqual([800, 600]);
