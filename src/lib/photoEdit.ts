@@ -5,6 +5,8 @@
  * Points are in the picture's own space: its longer side is 1 long, whatever its size in pixels. The "frame" is the picture after turning
  * and flipping, straightened and enlarged just enough to have no empty corners; the crop is a part of the frame, from 0 to 1.
  */
+import { finished, photoEdge, photoJpeg, type Quality } from './photo';
+
 export interface Pt { x: number; y: number }
 export interface Box { l: number; t: number; r: number; b: number }
 export const FULL: Box = { l: 0, t: 0, r: 1, b: 1 };
@@ -194,18 +196,21 @@ export function paint(g: CanvasRenderingContext2D, img: Picture, cells: HTMLCanv
 }
 
 /** The edited picture as a file. It throws when it cannot be made: the unedited one must never go out in its place. */
-export async function renderPhoto(img: Picture, long: number, e: PhotoEdit, name: string, alpha: boolean): Promise<File> {
+export async function renderPhoto(img: Picture, long: number, e: PhotoEdit, name: string, alpha: boolean, quality: Quality): Promise<File> {
   const fw = frameW(e) * (e.crop.r - e.crop.l);
   const fh = frameH(e) * (e.crop.b - e.crop.t);
-  const k = Math.min(long * lengthen(toFrame(e)), 4096 / Math.max(fw, fh));
+  const k = Math.min(long * lengthen(toFrame(e)), photoEdge(quality) / Math.max(fw, fh));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(fw * k));
   c.height = Math.max(1, Math.round(fh * k));
   const g = c.getContext('2d');
   if (!g) throw new Error('The edited photo could not be made.');
+  g.imageSmoothingQuality = 'high';
   paint(g, img, cellsOf(img, e), e, [k, 0, 0, k, -e.crop.l * frameW(e) * k, -e.crop.t * frameH(e) * k]);
   const type = alpha ? 'image/png' : 'image/jpeg';
-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, type, 0.95));
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, type, photoJpeg(quality)));
   if (!blob) throw new Error('The edited photo could not be made.');
-  return new File([blob], `${name.replace(/\.[^./\\]+$/, '') || 'photo'}.${alpha ? 'png' : 'jpg'}`, { type });
+  const file = new File([blob], `${name.replace(/\.[^./\\]+$/, '') || 'photo'}.${alpha ? 'png' : 'jpg'}`, { type });
+  finished.add(file);
+  return file;
 }

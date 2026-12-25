@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Signing in again no longer puts older settings back. Doodles, HD and the rest stay as you left them in this browser.
+- Photos look better: Standard sends them larger (2048 pixels) and with less compression, and an edited photo is compressed once instead of twice.
+- Screenshots stay sharp: with HD on they go as they are instead of being turned into a JPEG, and Standard does the same when a JPEG would be no smaller.
 
 ## 0.21.0
 

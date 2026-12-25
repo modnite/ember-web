@@ -95,7 +95,7 @@ export function SendScreen({ first, caption, onSend, onClose }: { first: File[];
       for (const i of items) {
         const e = i.states[i.at];
         if (i.video && (i.muted || (i.cut && (i.cut.start > 0.05 || i.cut.end < i.length - 0.05)))) out.push(await prepareVideo(i.file, hd ? 'hd' : 'standard', { start: i.cut?.start ?? 0, end: i.cut?.end ?? i.length, muted: i.muted }, (p) => setBusy(p)));
-        else if (i.photo && e && !untouched(e)) out.push(await renderPhoto(i.photo.img, i.photo.long, e, i.file.name, i.photo.alpha));
+        else if (i.photo && e && !untouched(e)) out.push(await renderPhoto(i.photo.img, i.photo.long, e, i.file.name, i.photo.alpha, hd ? 'hd' : 'standard'));
         else out.push(i.file);
       }
       onSend(out, words.trim(), hd ? 'hd' : 'standard');
