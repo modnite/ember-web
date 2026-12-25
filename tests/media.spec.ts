@@ -134,13 +134,21 @@ test('photos go out as Standard (1600) or HD (up to 4096)', async ({ page }) => 
     await page.locator('input[type=file][accept="image/*,video/*"]').first().setInputFiles('tests/fixtures/big.jpg');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
   };
+  // The setting follows the account, so an earlier run may have left it on.
+  const hd = async (on: boolean): Promise<void> => {
+    await page.goto('/#/settings');
+    const row = page.getByRole('switch', { name: 'Send photos in HD' });
+    await page.waitForTimeout(1500);
+    await row.setChecked(on);
+    await backToChat(page);
+  };
+  await hd(false);
   await send();
   await expect.poll(widthOfLast, { timeout: 30_000 }).toBe(1600);
-  await page.goto('/#/settings');
-  await page.getByText('Send photos in HD').click();
-  await backToChat(page);
+  await hd(true);
   await send();
   await expect.poll(widthOfLast, { timeout: 30_000 }).toBe(3000);
+  await hd(false);
   await page.evaluate(() => localStorage.removeItem('ember.prefs'));
 });
 

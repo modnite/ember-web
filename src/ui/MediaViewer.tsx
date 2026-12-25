@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as Pointer 
 import { useStore } from '../lib/store';
 import type { Attachment, RoomMediaItem } from '../lib/types';
 import { Icon } from './kit';
-import { kind, useAttachment } from './media';
+import { kind, showFirstPicture, useAttachment } from './media';
 
 /** Files that the viewer shows as pages or text. The same rule as in the other apps. */
 export function documentKind(a: Pick<Attachment, 'mime' | 'filename'>): 'pdf' | 'text' | null {
@@ -138,7 +138,7 @@ function Thumb({ a, roomId, on, onPick }: { a: RoomMediaItem; roomId: string; on
   const { url } = useAttachment(a, roomId);
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (on) ref.current?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [on]);
-  return <button ref={ref} type="button" className="v-thumb" aria-label={a.filename} aria-current={on} onClick={onPick}>{!url ? null : kind(a) === 'video' ? <><video src={`${url}#t=0.1`} preload="metadata" muted playsInline /><Icon name="play" /></> : <img src={url} alt="" loading="lazy" decoding="async" draggable={false} />}</button>;
+  return <button ref={ref} type="button" className="v-thumb" aria-label={a.filename} aria-current={on} onClick={onPick}>{!url ? null : kind(a) === 'video' ? <><video src={url} preload="metadata" muted playsInline onLoadedMetadata={(e) => showFirstPicture(e.currentTarget)} /><Icon name="play" /></> : <img src={url} alt="" loading="lazy" decoding="async" draggable={false} />}</button>;
 }
 
 /** One place to look at pictures, videos, PDFs and text: arrows, arrow keys or a swipe for the next one, a strip of the rest, Show in chat and Save. */
