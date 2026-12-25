@@ -3,7 +3,11 @@ export async function cutVideo(file: File, start: number, end: number, muted: bo
   const mb = await import('mediabunny');
   const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
   const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
-  const job = await mb.Conversion.init({ input, output, trim: { start, end }, ...(muted ? { audio: { discard: true } } : {}), showWarnings: false });
+  // Only pictures and sound that every browser and app can play in an MP4: an old codec carried over as it is stays black in some of them.
+  const track = await input.getPrimaryVideoTrack();
+  const has = await track?.getCodec();
+  const video = has && ['avc', 'hevc', 'vp9', 'av1'].includes(has) ? undefined : { codec: (await mb.getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'])) ?? undefined };
+  const job = await mb.Conversion.init({ input, output, trim: { start, end }, ...(video ? { video } : {}), ...(muted ? { audio: { discard: true } } : {}), showWarnings: false });
   // A sound or picture track this browser can't write would be left out silently.
   const lost = job.discardedTracks.some((d) => d.reason !== 'discarded_by_user');
   if (!job.isValid || lost) throw new Error("This browser can't cut that video.");

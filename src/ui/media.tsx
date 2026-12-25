@@ -89,9 +89,10 @@ export function AttachmentView({ a, roomId, onOpen }: { a: Attachment; roomId: s
   }
   if (k === 'video') {
     return (
-      <div className="media" style={{ width: 300 }}>
-        {url ? <video src={url} controls playsInline preload="metadata" aria-label={a.filename} /> : null}
-      </div>
+      <button type="button" className="media video" style={{ width: 300, aspectRatio: a.width && a.height ? `${a.width} / ${a.height}` : '16 / 9' }} onClick={() => url && onOpen(a, url)} aria-label={`Play ${a.filename}`}>
+        {url ? <video src={url} muted playsInline preload="metadata" onLoadedMetadata={(e) => showFirstPicture(e.currentTarget)} /> : null}
+        <span className="play"><Icon name="play" /></span>
+      </button>
     );
   }
   if (k === 'audio') return url ? <AudioPlayer src={url} /> : null;
@@ -133,3 +134,6 @@ export function AudioPlayer({ src }: { src: string }) {
     </div>
   );
 }
+
+/** Firefox paints nothing of a video until it has moved to a moment in it. */
+export const showFirstPicture = (v: HTMLVideoElement): void => { if (v.paused && v.currentTime < 0.05) v.currentTime = Math.min(0.1, (v.duration || 0.2) / 2); };

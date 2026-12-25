@@ -219,11 +219,14 @@ a { color: var(--h-link); }
 /* While the keyboard is up there is no home bar to clear. */
 :root[data-keyboard='open'] .composer-wrap { padding-bottom: 6px; }
 .composer { display: flex; align-items: flex-end; gap: 6px; }
-.composer .field { flex: 1; min-width: 0; background: var(--h-input-fill); border-radius: 26px 26px 26px 8px; display: flex; align-items: flex-end; gap: 2px; padding: 4px; border: 1px solid var(--h-input-line); }
+.composer .field { flex: 1; min-width: 0; min-height: 54px; background: var(--h-input-fill); border-radius: 27px 27px 27px 8px; display: flex; align-items: flex-end; padding: 0 2px; border: 1px solid var(--h-input-line); }
 /* WebKitGTK at fractional scaling reports an empty textarea's scrollWidth in device pixels
    (clientWidth x DPR), which paints the themed horizontal scrollbar inside the field. Text wraps. */
-.composer textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; padding: 10px 0; line-height: 1.35; max-height: 140px; min-height: 44px; overflow-x: hidden; overflow-y: auto; }
-.composer .icon-btn { width: 44px; height: 44px; border-radius: 50%; color: var(--h-section); }
+.composer textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: none; margin: 4px 0; padding: 12px 4px; line-height: 20px; max-height: 144px; min-height: 44px; overflow-x: hidden; overflow-y: auto; }
+.composer .icon-btn { width: 42px; height: 42px; margin: 5px 0; border-radius: 50%; color: var(--h-section); }
+.composer .icon-btn svg { width: 22px; height: 22px; }
+.composer .tilt { transform: rotate(45deg); }
+.composer .icon-btn.send { width: 46px; height: 46px; margin: 3px 2px; }
 .composer .send { background: var(--glossy); border: 1px solid var(--h-out-line); color: var(--h-nav-on-text); }
 .composer .send:hover { background: var(--glossy); filter: brightness(1.05); }
 .reply-bar { padding: 2px 4px 2px 10px; display: flex; align-items: center; gap: 8px; border-left: 3px solid var(--h-reply-bar); font-size: 13.5px; }
@@ -323,7 +326,6 @@ svg.ico { width: 24px; height: 24px; fill: var(--on-surface-variant); flex: none
 .react-more { height: min(56vh, 420px); display: flex; flex-direction: column; }
 .key-input { display: block; width: 100%; margin-top: 6px; min-height: 40px; padding: 6px 10px; font-size: 16px; border: 1px solid var(--outline); border-radius: 10px; background: var(--bg); color: var(--on-bg); font-family: ui-monospace, monospace; }
 .setting label { font-weight: 500; }
-.composer .field > .icon-btn:first-child { margin-left: -10px; }
 
 .media-panel { display: flex; flex-direction: column; height: min(44vh, 360px); min-height: 240px; border-top: 1px solid var(--h-line); margin: 0 -10px -9px; overflow: hidden; }
 .mp-tabs { display: flex; align-items: stretch; flex: none; border-bottom: 1px solid var(--outline-variant); }
@@ -531,7 +533,9 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .find-row small { color: var(--h-text-soft); font-size: 12.5px; flex: none; }
 .find-row mark { background: var(--h-notice-fill); color: inherit; box-shadow: 0 0 0 1px var(--h-notice-edge); border-radius: 2px; }
 .sheet .body > .section-title { padding-left: 0; padding-right: 0; }
-.composer .nudge svg { width: 26px; height: 26px; }
+.composer .icon-btn.nudge { width: 36px; height: 36px; margin: 8px 3px; background: var(--bg); border: 1px solid var(--h-input-line); }
+.composer .icon-btn.nudge svg { width: 29px; height: 29px; flex: none; }
+@media (min-width: 900px) { .composer .tilt { transform: none; } }
 .pop .react-bar { padding: 4px 6px 6px; gap: 1px; border-bottom: 1px solid var(--h-line-menu); margin-bottom: 4px; }
 .pop .react-bar button { width: 36px; height: 36px; }
 .pop .react-bar svg { width: 20px; height: 20px; fill: var(--h-text-soft); }
@@ -551,7 +555,7 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .f-code code { background: none; padding: 0; }
 .f-rule { height: 1px; margin: 7px 0; background: color-mix(in srgb, currentColor 25%, transparent); min-width: 120px; }
 .f-gap { margin-top: 8px; }
-.status-line i { width: 9px; height: 9px; border-radius: 50%; background: var(--h-online); flex: none; }
+.status-line i { width: 9px; height: 9px; border-radius: 2px; background: var(--h-online); flex: none; }
 .status-line i[data-state='wait'] { background: var(--h-sq-away); }
 .status-line i[data-state='off'] { background: var(--h-sq-offline); }
 .app.on-desk .pane-list { width: 100%; border: 0; flex: 1; min-height: 0; }
@@ -590,10 +594,12 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
 [data-size='compact'] .bubble-row.gap { margin-top: 5px; }
 [data-size='compact'] .says { margin-top: 5px; margin-bottom: 0; }
 [data-size='compact'] .composer-wrap { padding-top: 5px; padding-bottom: calc(var(--safe-bottom) + 6px); }
-[data-size='compact'] .composer .field { padding: 2px; }
-[data-size='compact'] .composer textarea { min-height: 34px; padding: 6px 0; }
-[data-size='compact'] .composer .icon-btn { width: 34px; height: 34px; }
-[data-size='compact'] .composer .icon-btn svg { width: 20px; height: 20px; }
+[data-size='compact'] .composer .field { min-height: 46px; }
+[data-size='compact'] .composer textarea { min-height: 36px; padding: 8px 4px; }
+[data-size='compact'] .composer .icon-btn { width: 36px; height: 36px; margin: 4px 0; }
+[data-size='compact'] .composer .icon-btn.nudge { width: 32px; height: 32px; margin: 6px 3px; }
+[data-size='compact'] .composer .icon-btn.nudge svg { width: 26px; height: 26px; }
+[data-size='compact'] .composer .icon-btn.send { width: 38px; height: 38px; margin: 3px 2px; }
 [data-size='compact'] .pop .menu-item { min-height: 29px; }
 .mp-search-row { display: flex; align-items: center; padding-left: 8px; }
 .mp-search-row .mp-search { flex: 1; margin-left: 4px; }
@@ -863,6 +869,19 @@ button.file-chip { text-align: left; }
 :root[data-tiles='plain'] .avatar[data-presence='busy']:not(.bare)::after { background: var(--h-sq-busy); }
 :root[data-tiles='plain'] .avatar[data-presence='away']:not(.bare)::after { background: var(--h-sq-away); }
 .pack-list h3 { margin: 12px 0 4px; font-size: 15px; font-weight: 400; color: var(--h-section); }
+
+/* On a computer a sheet is a box in the middle, like the desktop app's. */
+.sheet:focus { outline: none; }
+@media (min-width: 900px) {
+  .scrim { align-items: center; padding: 16px; }
+  .sheet { border-radius: 14px; padding-bottom: 0; }
+  .sheet .grab { display: none; }
+}
+
+.media.video { position: relative; background: #0b1620; }
+.media.video video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.media.video .play { position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.media.video .play svg { width: 30px; height: 30px; fill: #fff; }
 
 /* The alarm (ui/Alarm.tsx). Two flashes a second: never faster than three, which can set off a seizure. */
 .alarm { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; color: #fff; background: #c4141c; animation: alarm-flash 0.5s steps(1, end) infinite; }

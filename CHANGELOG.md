@@ -5,6 +5,13 @@
 - Nudge as often and as fast as you like: no more pause between two of them, and every one counts. A flood no longer slows the page down.
 - Two people nudging at the same time keep one line each.
 
+## 0.19.1
+
+- The message box matches the other apps: the emoji button has its space, its face smiles with a closed mouth, and the nudge sits in its round button.
+- Videos show their first picture in Firefox, in the chat and among the shared things. A click opens them in the viewer.
+- A trimmed video plays in Firefox too.
+- On a computer, popups open in the middle of the page.
+
 ## 0.19.0
 
 - The web app has the Hearth look of the Android and desktop apps: the same colours, icon, sign-in page, chat list, chat, settings and call page. Light, dark and black.

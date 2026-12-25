@@ -4,7 +4,7 @@ import { fileSize, isSticker, roomTitle } from '../lib/format';
 import { useStore } from '../lib/store';
 import type { RoomMediaItem } from '../lib/types';
 import { Icon } from './kit';
-import { AudioPlayer, kind, useAttachment } from './media';
+import { AudioPlayer, kind, showFirstPicture, useAttachment } from './media';
 import { MediaViewer, documentKind } from './MediaViewer';
 
 type Tab = 'media' | 'files' | 'voice';
@@ -31,7 +31,7 @@ function Cell({ a, roomId, onOpen }: { a: RoomMediaItem; roomId: string; onOpen:
     <button type="button" className="shared-cell" aria-label={`Open ${a.filename}`} disabled={!url} onClick={onOpen}>
       {locked || failed ? <Icon name={locked ? 'lock' : 'file'} className="shared-ico" /> : null}
       {url && !video ? <img src={url} alt="" loading="lazy" decoding="async" draggable={false} /> : null}
-      {url && video ? <video src={`${url}#t=0.1`} preload="metadata" muted playsInline onLoadedMetadata={(e) => setLength(e.currentTarget.duration)} /> : null}
+      {url && video ? <video src={`${url}`} preload="metadata" muted playsInline onLoadedMetadata={(e) => { setLength(e.currentTarget.duration); showFirstPicture(e.currentTarget); }} /> : null}
       {video && url ? <span className="shared-play"><Icon name="play" />{Number.isFinite(length) && length ? mmss(length) : ''}</span> : null}
     </button>
   );

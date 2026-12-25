@@ -529,7 +529,8 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
 
   const grow = (el: HTMLTextAreaElement): void => {
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+    if (stick.current) toBottom();
   };
 
   function addFiles(list: FileList | File[] | null): void {
@@ -693,7 +694,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
           ) : (
             <>
               <div className="field">
-                {!sealedBlocked ? <IconButton icon="emoji" label={panel ? 'Keyboard' : 'Emoji, GIFs and stickers'} pressed={panel} onClick={() => { if (!panel) input.current?.blur(); setPanel(!panel); if (panel) input.current?.focus(); }} /> : null}
+                {!sealedBlocked ? <IconButton icon={panel ? 'keyboard' : 'emoji'} label={panel ? 'Keyboard' : 'Emoji, GIFs and stickers'} pressed={panel} onClick={() => { if (!panel) input.current?.blur(); setPanel(!panel); if (panel) input.current?.focus(); }} /> : null}
                 <textarea
                   ref={input}
                   rows={1}
@@ -729,8 +730,8 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
                     if (formatted) { e.preventDefault(); if (!document.execCommand('insertText', false, formatted)) insertEmoji(formatted); }
                   }}
                 />
-                <button ref={clip} type="button" className="icon-btn" aria-label="Attach" title="Attach" aria-haspopup="menu" disabled={sealedBlocked} onClick={() => setAttach(true)}><Icon name="attach" /></button>
-                {nudgeButton ? <button type="button" className="icon-btn nudge" aria-label="Nudge" title="Nudge" onClick={() => store.sendNudge(roomId)}><NudgeIcon /></button> : null}
+                <button ref={clip} type="button" className="icon-btn" aria-label="Attach" title="Attach" aria-haspopup="menu" disabled={sealedBlocked} onClick={() => setAttach(true)}><Icon name="attach" className="tilt" /></button>
+                {nudgeButton && !canSend ? <button type="button" className="icon-btn nudge" aria-label="Nudge" title="Nudge" onClick={() => store.sendNudge(roomId)}><NudgeIcon /></button> : null}
               {canSend ? <IconButton icon="send" label={editing ? 'Save' : 'Send'} className="send" onClick={() => { void submit().then(() => { const el = input.current; if (el) grow(el); }); }} /> : <IconButton icon="mic" label="Record a voice message" className="send" onClick={() => setRecording(true)} disabled={sealedBlocked} />}
               </div>
             </>
