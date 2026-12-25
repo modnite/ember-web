@@ -170,7 +170,7 @@ export function CallScreen() {
         <CallButton icon={c.camOn ? 'video' : 'videoOff'} label={c.camOn ? 'Camera off' : 'Camera on'} pressed={c.camOn} onClick={() => void toggleCamera()} />
         <CallButton icon={c.micOn ? 'mic' : 'micOff'} label={c.micOn ? 'Mute' : 'Unmute'} pressed={c.micOn} onClick={() => void toggleMic()} />
         {c.canFlip && c.camOn && matchMedia('(pointer: coarse)').matches ? <CallButton icon="flip" label="Switch camera" onClick={() => void flipCamera()} /> : null}
-        {canShareScreen() ? <CallButton icon="screen" label={c.sharing ? 'Stop sharing' : 'Share screen'} pressed={c.sharing} onClick={() => { setPanel(null); void (c.sharing ? stopScreenShare() : startScreenShare()); }} /> : null}
+        {canShareScreen() ? <CallButton icon="screen" label={c.sharing ? 'Share something else' : 'Share screen'} pressed={c.sharing} onClick={() => { setPanel(null); void startScreenShare(); }} /> : null}
         <CallButton icon="people" label="In this call" pressed={panel === 'people'} onClick={() => flip('people')} />
         <CallButton icon="tune" label="Call settings" pressed={panel === 'settings'} onClick={() => flip('settings')} />
         <i className="rule" />

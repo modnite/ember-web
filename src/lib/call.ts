@@ -1,7 +1,7 @@
 import { STORED } from './storedNames';
 import {
   ExternalE2EEKeyProvider, ParticipantEvent, RemoteParticipant, Room, RoomEvent, Track,
-  type LocalVideoTrack, type Participant, type RoomOptions, type VideoCaptureOptions, type VideoTrack,
+  type LocalAudioTrack, type LocalParticipant, type LocalTrack, type LocalVideoTrack, type Participant, type RoomOptions, type ScreenShareCaptureOptions, type TrackPublishOptions, type VideoCaptureOptions, type VideoTrack,
 } from 'livekit-client';
 import { create } from 'zustand';
 import { api } from './api';
@@ -446,21 +446,44 @@ export function saveShareChoice(choice: ShareChoice): void {
   try { localStorage.setItem(SHARE_KEY, JSON.stringify(choice)); } catch { /* the choice is not remembered */ }
 }
 
-/** Start sharing the screen the way chosen in the call settings. The browser asks which screen or window. */
+/**
+ * Start sharing the screen the way chosen in the call settings. The browser asks which screen or window. While sharing, what is picked
+ * takes the old share's place in the same video; closing the browser's picker leaves everything as it was.
+ */
 export async function startScreenShare(choice: ShareChoice = savedShareChoice()): Promise<void> {
   if (!room) return;
   const spec = SHARE_SPEC[choice.quality];
+  const me = room.localParticipant;
   try {
-    await room.localParticipant.setScreenShareEnabled(
-      true,
-      { audio: choice.sound, systemAudio: 'include', contentHint: spec.hint, resolution: { width: 1920, height: 1080, frameRate: spec.fps }, selfBrowserSurface: 'exclude', surfaceSwitching: 'include' },
-      { screenShareEncoding: { maxBitrate: spec.bitrate, maxFramerate: spec.fps }, degradationPreference: spec.degradation, simulcast: false },
-    );
+    const capture: ScreenShareCaptureOptions = { audio: choice.sound, systemAudio: 'include', contentHint: spec.hint, resolution: { width: 1920, height: 1080, frameRate: spec.fps }, selfBrowserSurface: 'exclude', surfaceSwitching: 'include' };
+    const send: TrackPublishOptions = { screenShareEncoding: { maxBitrate: spec.bitrate, maxFramerate: spec.fps }, degradationPreference: spec.degradation, simulcast: false };
+    if (!me.getTrackPublication(Track.Source.ScreenShare)) {
+      await me.setScreenShareEnabled(true, capture, send);
+    } else {
+      const picked = await me.createScreenTracks(capture);
+      try {
+        await shareInstead(me, picked, send);
+      } catch (e) {
+        for (const t of picked) t.stop();
+        throw e;
+      }
+    }
     set({ shareQuality: choice.quality });
   } catch {
     /* the person closed the picker */
   }
   refresh();
+}
+
+/** Puts newly picked screen tracks where the ones shared now are. The old share may have ended while the picker was open. */
+export async function shareInstead(me: LocalParticipant, picked: LocalTrack[], send: TrackPublishOptions): Promise<void> {
+  for (const source of [Track.Source.ScreenShare, Track.Source.ScreenShareAudio]) {
+    const old = me.getTrackPublication(source)?.track as LocalVideoTrack | LocalAudioTrack | undefined;
+    const now = picked.find((t) => t.source === source);
+    if (old && now) await old.replaceTrack(now.mediaStreamTrack, false);
+    else if (now) await me.publishTrack(now, send);
+    else if (old) await me.unpublishTrack(old);
+  }
 }
 
 /** What the shared screen is being sent as (frames a second, size, bitrate), for checking a quality setting. Also reachable from the console. */
