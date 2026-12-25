@@ -147,7 +147,7 @@ test('videos go out smaller, whole or without their sound', async ({ page }) => 
   expect(silent.size).toBeLessThan(whole.size);
 });
 
-test('photos go out as Standard (1600) or HD (up to 4096)', async ({ page }) => {
+test('photos go out as Standard (2048) or HD (up to 4096)', async ({ page }) => {
   await openChat(page);
   const widthOfLast = async (): Promise<number> => {
     const img = page.locator('.bubble img[src*="/api/attachments/"]').last();
@@ -169,7 +169,7 @@ test('photos go out as Standard (1600) or HD (up to 4096)', async ({ page }) => 
   };
   await hd(false);
   await send();
-  await expect.poll(widthOfLast, { timeout: 30_000 }).toBe(1600);
+  await expect.poll(widthOfLast, { timeout: 30_000 }).toBe(2048);
   await hd(true);
   await send();
   await expect.poll(widthOfLast, { timeout: 30_000 }).toBe(3000);

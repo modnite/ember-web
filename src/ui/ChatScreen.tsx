@@ -22,6 +22,7 @@ import { EmojiPicker, MediaPanel } from './MediaPanel';
 import { AttachmentView, attachmentBlob, kind } from './media';
 import { MediaViewer, viewable } from './MediaViewer';
 import { Recorder } from './Recorder';
+import { voiceNotesOff, withoutHiddenVoiceNotes } from '../lib/voiceNotes';
 import { insertMention, mentionMatches, mentionTrigger, splitMentions, type Person } from '../lib/mentions';
 import { RoomInfo } from './RoomInfo';
 import { isViewable, SendScreen } from './SendScreen';
@@ -485,6 +486,12 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
     });
   }, [list, room, pending, reads, meId, decrypted, roomId]);
 
+  // A Map keeps the shortened messages the same objects from one drawing to the next.
+  const voiceless = useMemo(() => {
+    const seen = new Map<Message, Message | null>();
+    return (m: Message): Message | null => { if (!seen.has(m)) seen.set(m, withoutHiddenVoiceNotes(m, me)); return seen.get(m)!; };
+  }, [me?.id, me?.voiceNotesOffSince]);
+
   if (!room || !me) return <div className="empty-main">This chat is not available.</div>;
 
   const title = roomTitle(room, meId);
@@ -639,10 +646,10 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
         {rows.map(({ m, first, newDay, status, quoteText }, rowIndex) => (
           <div key={m.id}>
             {newDay ? <div className="day"><span>{dayLabel(m.createdAt)}</span></div> : null}
-            <Bubble m={m} room={room} meId={meId} mine={m.userId === meId} first={first} says={first && (room.kind === 'group' || says) ? (m.userId === meId ? 'You say:' : `${m.user?.displayName ?? 'Someone'} says:`) : ''} text={decrypted(m)} quoteText={quoteText} status={status}
+            {voiceless(m) === null ? <div className="event" data-id={m.id}>{`${m.user?.displayName ?? 'Someone'} sent a voice note. You have voice notes turned off.`}</div> : <Bubble m={voiceless(m)!} room={room} meId={meId} mine={m.userId === meId} first={first} says={first && (room.kind === 'group' || says) ? (m.userId === meId ? 'You say:' : `${m.user?.displayName ?? 'Someone'} says:`) : ''} text={decrypted(m)} quoteText={quoteText} status={status}
               selected={picked.includes(m.id)} selecting={picked.length > 0} onPick={(x) => setPicked((p) => (p.includes(x.id) ? p : [...p, x.id]))} onToggle={(x) => setPicked((p) => (p.includes(x.id) ? p.filter((i) => i !== x.id) : [...p, x.id]))}
               onReply={(x) => { store.setReply(roomId, x); input.current?.focus(); }} onQuickForward={(x) => setFwd([x])}
-              onMenu={(x, px, py) => setMenu({ m: x, x: px, y: py })} onOpenMedia={setViewer} onJump={jump} onRetry={(x) => void store.retry(roomId, x.id)} onDiscard={(x) => store.discard(roomId, x.id)} onReact={(x, e) => void store.react(x, e)} />
+              onMenu={(x, px, py) => setMenu({ m: x, x: px, y: py })} onOpenMedia={setViewer} onJump={jump} onRetry={(x) => void store.retry(roomId, x.id)} onDiscard={(x) => store.discard(roomId, x.id)} onReact={(x, e) => void store.react(x, e)} />}
             {(notices.after.get(rowIndex) ?? []).map((e) => <div key={e.id} className="event">{e.text}</div>)}
           </div>
         ))}
@@ -732,7 +739,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
                 />
                 <button ref={clip} type="button" className="icon-btn" aria-label="Attach" title="Attach" aria-haspopup="menu" disabled={sealedBlocked} onClick={() => setAttach(true)}><Icon name="attach" className="tilt" /></button>
                 {nudgeButton && !canSend ? <button type="button" className="icon-btn nudge" aria-label="Nudge" title="Nudge" onClick={() => store.sendNudge(roomId)}><NudgeIcon /></button> : null}
-              {canSend ? <IconButton icon="send" label={editing ? 'Save' : 'Send'} className="send" onClick={() => { void submit().then(() => { const el = input.current; if (el) grow(el); }); }} /> : <IconButton icon="mic" label="Record a voice message" className="send" onClick={() => setRecording(true)} disabled={sealedBlocked} />}
+              {canSend || voiceNotesOff(me) ? <IconButton icon="send" label={editing ? 'Save' : 'Send'} className="send" onClick={() => { void submit().then(() => { const el = input.current; if (el) grow(el); }); }} /> : <IconButton icon="mic" label="Record a voice message" className="send" onClick={() => { stick.current = true; const off = store.sayVoiceNotesOff(roomId); if (!off || room.kind === 'group') setRecording(true); }} disabled={sealedBlocked} />}
               </div>
             </>
           )}
