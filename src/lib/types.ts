@@ -9,6 +9,8 @@ export interface User {
   wallpaper?: string | null;
   status: 'online' | 'away' | 'busy' | 'invisible' | 'offline' | string;
   statusMessage: string;
+  /** When this person switched voice notes off, null while they are on. Missing: a server that can't do it. */
+  voiceNotesOffSince?: number | null;
 }
 
 export interface Attachment {

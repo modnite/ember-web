@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
+- Voice notes can be turned off in Settings, under Chats. It counts for your account, on every device: the button stays Send, and nobody can send you a voice note. Needs server 1.10.0.
+- Tap the microphone in a chat with somebody who has them off and the chat says so. In a group the voice note goes to the others.
 - Signing in again no longer puts older settings back. Doodles, HD and the rest stay as you left them in this browser.
 
 ## 0.21.0

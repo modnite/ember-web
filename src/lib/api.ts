@@ -65,7 +65,7 @@ export const api = {
   register: (invite: string, username: string, displayName: string, password: string) =>
     req<{ user: User }>('/api/auth/register', json({ invite, username, displayName, password })),
   logout: () => req<{ ok: true }>('/api/auth/logout', json({})),
-  updateMe: (p: Partial<Pick<User, 'displayName' | 'statusMessage'>>) => req<{ user: User }>('/api/auth/me', patch(p)),
+  updateMe: (p: Partial<Pick<User, 'displayName' | 'statusMessage'>> & { voiceNotes?: boolean }) => req<{ user: User }>('/api/auth/me', patch(p)),
   uploadAvatar: (file: Blob) => {
     const body = new FormData();
     body.append('file', file, 'avatar');

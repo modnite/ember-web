@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { fileSize, isSticker, roomTitle } from '../lib/format';
 import { useStore } from '../lib/store';
+import { isHiddenVoiceNote } from '../lib/voiceNotes';
 import type { RoomMediaItem } from '../lib/types';
 import { Icon } from './kit';
 import { AudioPlayer, kind, showFirstPicture, useAttachment } from './media';
@@ -82,7 +83,7 @@ export function SharedMedia({ roomId, onClose, onShow }: { roomId: string; onClo
   };
   useEffect(() => { void load(); /* the first page */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = useMemo(() => items.filter((a) => !isSticker(a) && tabOf(a) === tab), [items, tab]);
+  const shown = useMemo(() => items.filter((a) => !isSticker(a) && tabOf(a) === tab && !isHiddenVoiceNote(a, a.createdAt, a.userId, me)), [items, tab, me]);
   // A tab that is short because the other kind filled the page keeps asking for the next page, up to a few.
   useEffect(() => {
     if (!busy && more && shown.length < 18 && items.length < 300) void load();

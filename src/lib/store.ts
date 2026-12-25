@@ -12,6 +12,7 @@ import { eggText } from './easterEgg';
 import { adoptFromHash, noteGroup, refreshPortable, startFailover } from './failover';
 import { desktopAttention, desktopNotify, desktopShake, desktopUnread, isSoloWindow } from './desktop';
 import { lastActivity, messagePreview } from './format';
+import { voiceNotesOffLine, withoutHiddenVoiceNotes } from './voiceNotes';
 import { realtime, type Frame } from './realtime';
 import { playSound } from './sounds';
 import { isMuted } from './mute';
@@ -113,7 +114,9 @@ interface State {
   addContact: (who: string) => Promise<void>;
   acceptContact: (id: string) => Promise<void>;
   removeContact: (id: string) => Promise<void>;
-  updateProfile: (p: { displayName?: string; statusMessage?: string }) => Promise<void>;
+  updateProfile: (p: { displayName?: string; statusMessage?: string; voiceNotes?: boolean }) => Promise<void>;
+  /** Say in the chat, as its newest line, who has voice notes off. False when nobody has. */
+  sayVoiceNotesOff: (roomId: string) => boolean;
   setAvatar: (file: Blob | null) => Promise<void>;
   setStatus: (status: 'online' | 'busy' | 'away' | 'invisible') => void;
   /** Remove a direct chat from my own list. */
@@ -251,8 +254,9 @@ export const useStore = create<State>((set, get) => {
             // A muted chat is quiet here too: no sound and no system notice, while the row still counts the message.
             const muted = isMuted(get().rooms.find((r) => r.id === m.roomId)?.mutedUntil);
             // A chat window of the desktop app stays quiet for what arrives: the main window already plays it.
-            if (!muted && usePrefs.getState().sounds && !isSoloWindow()) playSound('message');
-            if (!muted) {
+            const hidden = !withoutHiddenVoiceNotes(m, get().me);
+            if (!muted && !hidden && usePrefs.getState().sounds && !isSoloWindow()) playSound('message');
+            if (!muted && !hidden) {
               // The desktop app: a system notice and a flashing taskbar button (the app itself stays quiet when its window is the one in use).
               const dec = get().text(m);
               const body = dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : eggText(get().me?.id, oneLine(dec.text));
@@ -318,6 +322,7 @@ export const useStore = create<State>((set, get) => {
         const who = f.user as User;
         const mineNow = s.me;
         if (mineNow && who.id === mineNow.id && mineNow.status !== who.status && ['online', 'away', 'offline'].includes(mineNow.status) && ['online', 'away'].includes(who.status)) set({ me: { ...mineNow, status: who.status } });
+        if (get().me?.id === who.id && who.voiceNotesOffSince !== undefined) set((st) => ({ me: st.me && { ...st.me, voiceNotesOffSince: who.voiceNotesOffSince } }));
         set((st) => ({ users: mergeUsers(st.users, [f.user as User]), rooms: st.rooms.map((r) => ({ ...r, members: r.members.map((m) => (m.id === (f.user as User).id ? { ...m, ...(f.user as User) } : m)) })) }));
         break;
       }
@@ -710,6 +715,15 @@ export const useStore = create<State>((set, get) => {
       realtime.send({ t: 'nudge', roomId });
       playSound('nudge');
       nudging.add(roomId);
+    },
+
+    sayVoiceNotesOff(roomId) {
+      const room = get().rooms.find((r) => r.id === roomId);
+      const text = room && voiceNotesOffLine(room, get().me?.id ?? '');
+      if (!text) return false;
+      // Said again, the line moves down instead of piling up.
+      set((st) => ({ events: { ...st.events, [roomId]: [...(st.events[roomId] ?? []).filter((e) => e.text !== text), { id: `ev${++tmpCounter}`, text, at: Date.now() }].slice(-30) } }));
+      return true;
     },
 
     async retry(roomId, tmpId) {
