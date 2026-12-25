@@ -7,6 +7,7 @@ import { listenForInstall } from './lib/install';
 import { usePrefs } from './lib/prefs';
 import { applyLook } from './lib/theme';
 import { unlockAudio } from './lib/sounds';
+import { ignoreStrayDrops } from './lib/strayDrops';
 import { startServiceWorker } from './lib/update';
 import { installViewport } from './lib/viewport';
 import { App } from './ui/App';
@@ -19,6 +20,7 @@ installViewport();
 installCrashReporter();
 listenForInstall();
 openLinksOutside();
+ignoreStrayDrops();
 unlockAudio();
 startServiceWorker();
 
