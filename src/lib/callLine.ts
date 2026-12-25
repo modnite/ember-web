@@ -1,5 +1,6 @@
 import { ConnectionState, Room, RoomEvent, Track, type LocalVideoTrack, type TrackPublishOptions } from 'livekit-client';
 import { Pulse, type Traffic } from './pulse';
+import { giveWay, watchScreen, type Watch } from './shareFit';
 import { heldBack, Uplink, type Size } from './uplink';
 
 /**
@@ -42,7 +43,8 @@ export interface Line {
   settled(): Promise<void>;
 }
 
-export function holdLine(room: Room): Line {
+/** `share`: what gives way in my shared screen, or 'content' when that depends on what it shows. */
+export function holdLine(room: Room, share: () => RTCDegradationPreference | 'content' | null): Line {
   let stopped = false;
   const pulse = new Pulse();
   let movedAt = 0;
@@ -120,11 +122,28 @@ export function holdLine(room: Room): Line {
     await sending;
   };
 
+  let watched: MediaStreamTrack | null = null;
+  let watch: Watch | null = null;
+  const watchShare = (screen: MediaStreamTrack | null): void => {
+    if (screen === watched) return;
+    watch?.stop();
+    watched = screen;
+    watch = screen && watchScreen(screen);
+  };
+  const fitShare = async (): Promise<void> => {
+    if (stopped) return;
+    const track = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track as LocalVideoTrack | undefined;
+    const what = share();
+    watchShare(track && what === 'content' ? track.mediaStreamTrack : null);
+    if (!track?.sender || !what || room.state !== ConnectionState.Connected) return;
+    await giveWay(track.sender, what !== 'content' ? what : !watch || watch.moving() ? 'balanced' : 'maintain-resolution');
+  };
+
   let busy = false;
   const timer = setInterval(() => {
     if (busy) return;
     busy = true;
-    void listen().then(measure).catch(() => undefined).finally(() => { busy = false; });
+    void listen().then(measure).catch(() => undefined).then(fitShare).catch(() => undefined).finally(() => { busy = false; });
   }, 1000);
 
   return {
@@ -132,6 +151,7 @@ export function holdLine(room: Room): Line {
     stop: () => {
       stopped = true;
       clearInterval(timer);
+      watchShare(null);
       room.off(RoomEvent.Reconnected, reconnected);
       connection?.removeEventListener?.('change', networkChanged);
       window.removeEventListener('online', online);
