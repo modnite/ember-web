@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A file dropped beside a chat no longer makes the browser leave Hearth and open it. Dropped on a chat it is added to your message, as before.
+
 ## 0.22.0
 
 - Voice notes can be turned off in Settings, under Chats. It counts for your account, on every device: the button stays Send, and nobody can send you a voice note. Needs server 1.10.0.

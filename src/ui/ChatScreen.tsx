@@ -594,7 +594,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   const savable = !!chosen && !chosen.deletedAt && chosen.attachments.some((x) => isSticker(x) || /gif/i.test(x.mime) || /\.gif$/i.test(x.filename));
 
   return (
-    <div className={`chat${shaking ? ' shake' : ''}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}>
+    <div className={`chat${shaking ? ' shake' : ''}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!sealedBlocked) addFiles(e.dataTransfer.files); }}>
       {picked.length > 0 ? (
         <SelectionBar
           messages={picked.map((id) => (list ?? []).find((x) => x.id === id)).filter((x): x is Message => !!x)}
