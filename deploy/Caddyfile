@@ -15,6 +15,14 @@
 	handle @old {
 		redir https://hearth.cdsrv.com{uri} 302
 	}
+	# Cloudflare says how the visitor came in. Without https there is no camera or microphone, and a sign-in would go out in the open.
+	@plain {
+		host hearth.cdsrv.com
+		header Cf-Visitor `*"http"*`
+	}
+	handle @plain {
+		redir https://hearth.cdsrv.com{uri} 302
+	}
 	handle {
 	encode zstd gzip
 	@shell path / /index.html /sw.js /registerSW.js /manifest.webmanifest
