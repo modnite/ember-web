@@ -126,7 +126,7 @@ export function CallScreen() {
     );
   }
   const people = c.people;
-  if (c.minimized) return <Mini title={title} people={people} elapsed={c.phase === 'connected' ? elapsed(c.startedAt, now) : 'Connecting…'} />;
+  if (c.minimized) return <Mini title={title} people={people} elapsed={c.reconnecting ? 'Reconnecting…' : c.phase === 'connected' ? elapsed(c.startedAt, now) : 'Connecting…'} />;
   const sharer = people.find((p) => p.screen);
   // A shared screen is its own tile: the camera of whoever shares stays with everyone else's.
   const tiles = [...people.filter((p) => p.screen), ...people.map((p) => ({ ...p, screen: undefined }))];
@@ -148,7 +148,7 @@ export function CallScreen() {
     <div className="call" role="dialog" aria-modal="true" aria-label={`Call with ${title}`}>
       <div className="call-top">
         <button type="button" className="call-back" aria-label="Back to chats" title="Back to chats" onClick={() => setMinimized(true)}><Icon name="back" /></button>
-        <div className="grow"><b>{title}</b><small><i className="on" />{c.phase === 'connecting' ? 'Connecting…' : people.length < 2 ? 'Ringing…' : `${people.length} connected · ${elapsed(c.startedAt, now)}`}</small></div>
+        <div className="grow"><b>{title}</b><small><i className="on" />{c.phase === 'connecting' ? 'Connecting…' : c.reconnecting ? 'Reconnecting…' : people.length < 2 ? 'Ringing…' : `${people.length} connected · ${elapsed(c.startedAt, now)}`}</small></div>
         {c.sharing ? <button type="button" className="stop-share" onClick={() => void stopScreenShare()}>Stop sharing</button> : null}
       </div>
       {notes.map((x) => <div className="battery-note" key={x.id} role="status"><span>{x.text}</span><button type="button" aria-label="Dismiss" onClick={() => setGone((g) => [...g, x.id])}><Icon name="close" /></button></div>)}
