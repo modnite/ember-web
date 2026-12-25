@@ -6,6 +6,7 @@
 - Sound files sent without a type, and .m4a files marked as video, are recognised by their name.
 - Playlists, MIDI, Photoshop, TIFF and SVG files, and TypeScript files taken for videos, are shown as files.
 - A picture your browser can't draw, such as an iPhone's HEIC, is shown as a file you can save.
+- Send files up to 2 GB. Big ones go in pieces, so a connection that drops for a moment no longer loses the file, and you see how far it is. Encrypted chats stay at 200 MB.
 
 ## 0.20.1
 
