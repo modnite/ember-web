@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A file dropped beside a chat no longer makes the browser leave Hearth and open it. Dropped on a chat it is added to your message, as before.
+- New icon: a butterfly with four coloured wings, in the browser tab, on the home screen and when you sign in.
 
 ## 0.22.0
 
