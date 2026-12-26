@@ -262,8 +262,9 @@ class Refused extends Error {}
 async function askToken(roomId: string, key: CallKey): Promise<CallToken & { encryption: CallEncryption }> {
   const t = await api.callToken(roomId, key.forToken());
   const { rooms, e2ee } = useStore.getState();
-  // A server that says nothing doesn't know call keys yet.
-  const encryption: CallEncryption = t.encryption ?? { mode: rooms.find((r) => r.id === roomId)?.encrypted ? 'chat' : 'none' };
+  // A server that says nothing doesn't know call keys yet. And none can switch off the encryption of an encrypted chat's calls.
+  let encryption: CallEncryption = t.encryption ?? { mode: 'none' };
+  if (encryption.mode === 'none' && rooms.find((r) => r.id === roomId)?.encrypted) encryption = { mode: 'chat' };
   if (!['none', 'chat', 'call'].includes(encryption.mode)) throw new Refused('Reload Hearth to join this call.');
   if (encryption.mode === 'chat' && !e2ee.key) throw new Refused('This call is end-to-end encrypted. Set up encryption in this browser first.');
   return { ...t, encryption };
@@ -429,7 +430,7 @@ async function rejoin(r: Room, roomId: string, attempt: number): Promise<void> {
       } catch (e) {
         if (attempt !== generation) return;
         // The app is too old for this call, or lacks what it takes.
-        if (e instanceof Refused || (e instanceof ApiError && (e.status === 426 || e.body?.code === 'call_encrypted'))) { refused = e.message; break; }
+        if (e instanceof Refused || (e instanceof ApiError && e.body?.code === 'call_encrypted')) { refused = e.message; break; }
         // Not in this chat any more.
         if (e instanceof ApiError && (e.status === 403 || e.status === 404)) break;
         console.warn('call: could not join again yet', e);

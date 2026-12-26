@@ -84,13 +84,13 @@ describe('how a call is encrypted', () => {
     expect(log).toEqual(['room', `key ${mediaKeyFromGroup(chatKey, ROOM)}`, 'sealed', 'mic']);
   });
 
-  it('goes by the server, not by the chat', async () => {
+  it('is up to the server, except that an encrypted chat never has an open call', async () => {
     await join(false, { mode: 'chat' });
     expect(log).toContain(`key ${mediaKeyFromGroup(chatKey, ROOM)}`);
     await leaveCall(false);
     log.length = 0;
     await join(true, { mode: 'none' });
-    expect(log).toEqual(['room', 'mic']);
+    expect(log).toEqual(['room', `key ${mediaKeyFromGroup(chatKey, ROOM)}`, 'sealed', 'mic']);
   });
 
   it('has the key of the call set before the microphone goes out', async () => {
@@ -119,7 +119,7 @@ describe('how a call is encrypted', () => {
 
   it('stops trying and says why when this app became too old for the call', async () => {
     await join(false, { mode: 'none' });
-    await dropped(new ApiError(426, 'Update Hearth to join this call.'));
+    await dropped(new ApiError(403, 'Update Hearth to join this call.', { code: 'call_encrypted' }));
     await vi.waitFor(() => expect(useCall.getState()).toMatchObject({ phase: 'error', error: 'Update Hearth to join this call.' }));
     expect(token).toHaveBeenCalledTimes(2);
   });

@@ -115,7 +115,7 @@ describe('the token request', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('says so when this app is too old for the call, and rings nobody', async () => {
-    token.mockRejectedValue(new ApiError(426, 'Update Hearth to join this call.'));
+    token.mockRejectedValue(new ApiError(403, 'Update Hearth to join this call.', { code: 'call_encrypted' }));
     await connectCall();
     expect(useCall.getState()).toMatchObject({ phase: 'error', error: 'Update Hearth to join this call.' });
     expect(send).not.toHaveBeenCalled();
@@ -135,7 +135,7 @@ describe('the token request', () => {
   });
 
   it('tells the server about call keys only in a browser that can encrypt', async () => {
-    token.mockRejectedValue(new ApiError(426, 'x'));
+    token.mockRejectedValue(new ApiError(403, 'x'));
     await connectCall();
     expect(token).toHaveBeenLastCalledWith(ROOM, null);
     vi.stubGlobal('RTCRtpSender', class { createEncodedStreams(): void { /* there */ } });
