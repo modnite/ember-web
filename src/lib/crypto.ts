@@ -201,19 +201,21 @@ export function groupKeyId(groupKey: Uint8Array): string {
   return bytesToHex(sha256(groupKey)).slice(0, 12);
 }
 
-export function wrapGroupKey(recipientPublicKey: Uint8Array, groupKey: Uint8Array): WrappedKey {
+export const wrapGroupKey = (recipientPublicKey: Uint8Array, groupKey: Uint8Array): WrappedKey => wrapKey(recipientPublicKey, groupKey, 'hearth:wrap');
+export const unwrapGroupKey = (secretKey: Uint8Array, wrapped: WrappedKey): Uint8Array => unwrapKey(secretKey, wrapped, 'hearth:wrap');
+
+/** Seals a key to one device. `purpose` keeps wraps of one kind from being taken for another. */
+export function wrapKey(recipientPublicKey: Uint8Array, key: Uint8Array, purpose: string): WrappedKey {
   const ephemeral = x25519.keygen();
   const shared = x25519.getSharedSecret(ephemeral.secretKey, recipientPublicKey);
-  const wrapKey = hkdf(sha256, shared, APP_SALT, utf8ToBytes('hearth:wrap'), 32);
   const nonce = randomBytes(24);
-  const ciphertext = xchacha20poly1305(wrapKey, nonce).encrypt(groupKey);
+  const ciphertext = xchacha20poly1305(subkey(shared, purpose), nonce).encrypt(key);
   return { v: 1, eph: b64(ephemeral.publicKey), n: b64(nonce), ct: b64(ciphertext) };
 }
 
-export function unwrapGroupKey(secretKey: Uint8Array, wrapped: WrappedKey): Uint8Array {
+export function unwrapKey(secretKey: Uint8Array, wrapped: Omit<WrappedKey, 'v'>, purpose: string): Uint8Array {
   const shared = x25519.getSharedSecret(secretKey, ub64(wrapped.eph));
-  const wrapKey = hkdf(sha256, shared, APP_SALT, utf8ToBytes('hearth:wrap'), 32);
-  return xchacha20poly1305(wrapKey, ub64(wrapped.n)).decrypt(ub64(wrapped.ct));
+  return xchacha20poly1305(subkey(shared, purpose), ub64(wrapped.n)).decrypt(ub64(wrapped.ct));
 }
 
 export function roomKeyFromGroup(groupKey: Uint8Array, roomId: string, purpose = 'chat'): Uint8Array {

@@ -2,7 +2,7 @@ import type { GifPage, GifStatus } from './online';
 import type { MyStickers, StickerPack } from './stickers';
 import { deviceId } from './device';
 import type {
-  AuthConfig, CallToken, Contacts, E2eeDevice, E2eeWrap, FriendCode, LinkPreview, LookupResult, Message, Room, RoomMediaItem, SearchResult, ServerInfo,
+  AuthConfig, CallKeyNow, CallToken, CallWrap, Contacts, E2eeDevice, E2eeWrap, FriendCode, LinkPreview, LookupResult, Message, Room, RoomMediaItem, SearchResult, ServerInfo,
   TwoStepStatus, User,
 } from './types';
 
@@ -166,7 +166,11 @@ export const api = {
   },
 
   // ---- calls
-  callToken: (roomId: string) => req<CallToken>(`/api/rooms/${roomId}/call/token`, json({ device: deviceId() })),
+  callToken: (roomId: string, keys: { callKeys: 1; keyDevice: string; publicKey: string } | null) => req<CallToken>(`/api/rooms/${roomId}/call/token`, json({ device: deviceId(), ...keys })),
+  /** Everyone to wrap the call's key for. */
+  callDevices: (roomId: string) => req<{ devices: { id: string; publicKey: string }[] }>(`/api/rooms/${roomId}/call/devices`),
+  callKey: (roomId: string, keyDevice: string) => req<CallKeyNow>(`/api/rooms/${roomId}/call/key?keyDevice=${q(keyDevice)}`),
+  putCallKey: (roomId: string, body: { keyDevice: string; keyId: string; wraps: Array<CallWrap & { device: string }> }) => req<CallKeyNow>(`/api/rooms/${roomId}/call/key`, json(body)),
 
   // ---- end-to-end encryption
   // ---- the account's backup

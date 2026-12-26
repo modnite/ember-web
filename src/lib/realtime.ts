@@ -1,3 +1,4 @@
+import { canSealCalls } from './callKey';
 import { deviceId } from './device';
 
 export type Frame = { t: string } & Record<string, unknown>;
@@ -87,7 +88,7 @@ export class Realtime {
     if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = null;
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${scheme}://${location.host}/ws?device=${encodeURIComponent(deviceId())}`);
+    const ws = new WebSocket(`${scheme}://${location.host}/ws?device=${encodeURIComponent(deviceId())}${canSealCalls() ? '&callKeys=1' : ''}`);
     this.ws = ws;
     this.openedAt = Date.now();
     // A handshake that never completes must not hang the app: give up and let the retry take over.
