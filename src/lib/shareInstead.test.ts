@@ -1,6 +1,6 @@
 import { Track, type LocalParticipant, type LocalTrack } from 'livekit-client';
 import { expect, it, vi } from 'vitest';
-import { shareInstead } from './call';
+import { sendInQuality, shareInstead } from './call';
 
 const track = (source: Track.Source) => ({ source, mediaStreamTrack: { of: source }, replaceTrack: vi.fn(), stop: vi.fn() });
 function setup(shared: Track.Source[]) {
@@ -34,4 +34,15 @@ it('shares anew when the old share ended while picking', async () => {
   const now = track(Picture);
   await run([now]);
   expect(me.publishTrack).toHaveBeenCalledWith(now, {});
+});
+
+it('sends the shared screen in the newly picked quality', async () => {
+  const setParameters = vi.fn();
+  const applyConstraints = vi.fn();
+  const picture = { contentHint: '', getConstraints: () => ({ width: 1920 }), applyConstraints };
+  const shared = { mediaStreamTrack: picture, sender: { getParameters: () => ({ encodings: [{ maxBitrate: 9_000_000, maxFramerate: 60 }] }), setParameters } };
+  await sendInQuality({ getTrackPublication: () => ({ track: shared }) } as unknown as LocalParticipant, 'sharp');
+  expect(setParameters).toHaveBeenCalledWith({ encodings: [{ maxBitrate: 3_500_000, maxFramerate: 15 }] });
+  expect(applyConstraints).toHaveBeenCalledWith({ width: 1920, frameRate: 15 });
+  expect(picture.contentHint).toBe('text');
 });

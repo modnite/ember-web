@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BACKGROUNDS, BACKGROUND_COLOURS, canChangeBackground } from '../lib/background';
-import { SHARE_QUALITIES, canShareScreen, chooseDevice, savedShareChoice, saveShareChoice, setBackground, setLessNoise, type ShareChoice, type ShareQuality } from '../lib/call';
+import { SHARE_QUALITIES, canShareScreen, changeShareQuality, chooseDevice, savedShareChoice, saveShareChoice, setBackground, setLessNoise, type ShareChoice, type ShareQuality } from '../lib/call';
 import { canFloat, openFloat } from '../lib/float';
 import { fullscreenOn, toggleFullscreen, canFullscreen } from '../lib/fullscreen';
 import { usePrefs } from '../lib/prefs';
@@ -84,7 +84,7 @@ export function CallSettings({ focus, onFocus }: { focus: boolean; onFocus: (on:
     document.addEventListener('fullscreenchange', on);
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
-  const change = (p: Partial<ShareChoice>): void => { const next = { ...share, ...p }; setShare(next); saveShareChoice(next); };
+  const change = (p: Partial<ShareChoice>): void => { const next = { ...share, ...p }; setShare(next); saveShareChoice(next); void changeShareQuality(next.quality); };
   return (
     <div className="call-panel" role="dialog" aria-label="Call settings">
       <DeviceLines />

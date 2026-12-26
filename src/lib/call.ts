@@ -536,7 +536,8 @@ export async function startScreenShare(choice: ShareChoice = savedShareChoice())
   const spec = SHARE_SPEC[choice.quality];
   const me = room.localParticipant;
   try {
-    const capture: ScreenShareCaptureOptions = { audio: choice.sound, systemAudio: 'include', contentHint: spec.hint, resolution: { width: 1920, height: 1080, frameRate: spec.fps }, selfBrowserSurface: 'exclude', surfaceSwitching: 'include' };
+    // The browser never gives more pictures than asked for here, so the most, and then what this quality needs.
+    const capture: ScreenShareCaptureOptions = { audio: choice.sound, systemAudio: 'include', contentHint: spec.hint, resolution: { width: 1920, height: 1080, frameRate: SHARE_SPEC.gaming.fps }, selfBrowserSurface: 'exclude', surfaceSwitching: 'include' };
     const send: TrackPublishOptions = { screenShareEncoding: { maxBitrate: spec.bitrate, maxFramerate: spec.fps }, degradationPreference: spec.giveWay === 'content' ? 'balanced' : spec.giveWay, simulcast: false };
     if (!me.getTrackPublication(Track.Source.ScreenShare)) {
       await me.setScreenShareEnabled(true, capture, send);
@@ -550,10 +551,37 @@ export async function startScreenShare(choice: ShareChoice = savedShareChoice())
       }
     }
     set({ shareQuality: choice.quality });
+    await sendInQuality(me, choice.quality).catch(() => undefined);
   } catch {
     /* the person closed the picker */
   }
   refresh();
+}
+
+/** Another quality for the screen that is shared now, without asking again what to share. */
+export async function changeShareQuality(quality: ShareQuality): Promise<void> {
+  const now = useCall.getState().shareQuality;
+  if (!room || !now || now === quality) return;
+  set({ shareQuality: quality });
+  try {
+    await sendInQuality(room.localParticipant, quality);
+  } catch {
+    /* the share ended meanwhile, or this browser can't change it while it runs */
+  }
+}
+
+/** A video keeps the limits it was published with, also when another screen takes its place, so they are set anew. */
+export async function sendInQuality(me: LocalParticipant, quality: ShareQuality): Promise<void> {
+  const track = me.getTrackPublication(Track.Source.ScreenShare)?.track as LocalVideoTrack | undefined;
+  if (!track) return;
+  const spec = SHARE_SPEC[quality];
+  track.mediaStreamTrack.contentHint = spec.hint;
+  const limits = track.sender?.getParameters();
+  if (track.sender && limits?.encodings?.length) {
+    for (const e of limits.encodings) Object.assign(e, { maxBitrate: spec.bitrate, maxFramerate: spec.fps });
+    await track.sender.setParameters(limits);
+  }
+  await track.mediaStreamTrack.applyConstraints({ ...track.mediaStreamTrack.getConstraints(), frameRate: spec.fps });
 }
 
 /** Puts newly picked screen tracks where the ones shared now are. The old share may have ended while the picker was open. */
