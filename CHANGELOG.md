@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0
 
 - Calls are end-to-end encrypted in every chat, with a key of their own for each call. This needs a server that knows call keys, and everyone in the chat on a recent version.
 - Fixed: after an encrypted call a helper of the browser kept running until the page was closed.
