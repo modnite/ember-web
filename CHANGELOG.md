@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- Fixed: missing notifications. An open Hearth page kept them away even while it sat behind other windows. Now they only stay away while you are looking at Hearth.
+- You stay signed in as long as you use Hearth. It used to end after 30 days (needs the new server).
+
 ## 0.23.0
 
 - Calls are end-to-end encrypted in every chat, with a key of their own for each call. This needs a server that knows call keys, and everyone in the chat on a recent version.
