@@ -17,16 +17,44 @@ function CallButton({ icon, label, onClick, pressed, className = '' }: { icon: I
   return <button type="button" className={`call-btn ${className}`} aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}><Icon name={icon} /></button>;
 }
 
-/** Attach a LiveKit track to a video element; always muted here (sound comes from the room's own audio elements). */
-function TrackVideo({ track, mirror }: { track?: VideoTrack; mirror?: boolean }) {
+/** A camera that stops sends one last black picture of a few pixels. */
+const isPicture = (el: HTMLVideoElement): boolean => el.readyState >= 2 && el.videoWidth > 16;
+
+/**
+ * Attach a LiveKit track to a video element; always muted here (sound comes from the room's own audio elements). Under it lies its last picture,
+ * no more than half a second old: when the camera is sent anew (lib/heldCamera.ts) the video is empty until the new track's first picture.
+ */
+function TrackVideo({ track, mirror }: { track: VideoTrack; mirror?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const last = useRef<HTMLCanvasElement>(null);
+  const mirrored = mirror ? 'mirrored' : undefined;
   useEffect(() => {
     const el = ref.current;
-    if (!el || !track) return;
+    if (!el) return;
     track.attach(el);
     return () => { track.detach(el); };
   }, [track]);
-  return <video ref={ref} autoPlay playsInline muted className={mirror ? 'mirrored' : undefined} />;
+  useEffect(() => {
+    const el = ref.current;
+    const under = last.current;
+    if (!el || !under) return;
+    const keep = (): void => {
+      if (!isPicture(el)) return;
+      const width = Math.min(640, el.videoWidth);
+      const height = Math.round((width * el.videoHeight) / el.videoWidth);
+      if (under.width !== width || under.height !== height) Object.assign(under, { width, height });
+      under.getContext('2d')?.drawImage(el, 0, 0, width, height);
+    };
+    const look = (): void => { el.style.visibility = el.videoWidth > 0 && el.videoWidth <= 16 ? 'hidden' : ''; keep(); };
+    const events = ['resize', 'loadeddata', 'emptied'];
+    for (const e of events) el.addEventListener(e, look);
+    const timer = window.setInterval(keep, 500);
+    return () => {
+      window.clearInterval(timer);
+      for (const e of events) el.removeEventListener(e, look);
+    };
+  }, []);
+  return <><canvas ref={last} width={0} height={0} aria-hidden="true" className={mirrored} /><video ref={ref} autoPlay playsInline muted className={mirrored} /></>;
 }
 
 function Tile({ p, small, onClick, onLarge }: { p: CallPerson; small?: boolean; onClick: (e: React.MouseEvent) => void; onLarge: () => void }) {
@@ -41,7 +69,7 @@ function Tile({ p, small, onClick, onLarge }: { p: CallPerson; small?: boolean; 
   const name = p.isLocal ? 'You' : p.name;
   return (
     <div className={`tile${p.speaking && !screen ? ' speaking' : ''}${mirror ? ' mirror' : ''}${screen || fitVideo ? ' contain' : ''}${hasPicture ? ' pictured' : ''}`}>
-      {hasPicture ? <TrackVideo track={track} mirror={mirror} /> : <Avatar user={user} name={p.name} size={small ? 56 : 104} presence="online" />}
+      {hasPicture ? <TrackVideo key={screen ? 'screen' : 'camera'} track={track} mirror={mirror} /> : <Avatar user={user} name={p.name} size={small ? 56 : 104} presence="online" />}
       <span className="label">{!screen && (!p.micOn || p.mutedByMe) ? <Icon name="micOff" className="mic-ico" /> : null}<span>{name}</span></span>
       <button type="button" className="tile-press" aria-label={screen ? `${name}, shared screen` : name} onClick={onClick} onDoubleClick={onLarge} />
       {!p.isLocal && !screen ? (
@@ -212,7 +240,7 @@ function Mini({ title, people, elapsed: time }: { title: string; people: CallPer
   const view = (
     <div className={`call mini${float ? ' floating' : ''}`} role="region" aria-label={`Call with ${title}`}>
       <button type="button" className="mini-view" aria-label="Return to the call" onClick={returnToCall}>
-        {show ? <TrackVideo track={track} /> : <Avatar user={main ? user[main.userId] : undefined} name={main?.name ?? title} size={56} presence="online" />}
+        {show ? <TrackVideo key={`${main.identity}${main.screen ? ' screen' : ''}`} track={track} /> : <Avatar user={main ? user[main.userId] : undefined} name={main?.name ?? title} size={56} presence="online" />}
         <span className="label">{title} · {time}</span>
       </button>
       <div className="mini-actions">

@@ -325,7 +325,7 @@ svg.ico { width: 24px; height: 24px; fill: var(--on-surface-variant); flex: none
 .call.mini.floating { inset: 0; width: auto; height: 100%; border-radius: 0; box-shadow: none; }
 .floating .mini-view { flex: 1; height: auto; min-height: 0; }
 .mini-view { position: relative; display: grid; place-items: center; width: 100%; height: clamp(80px, calc(var(--vh, 100dvh) * 0.34), 224px); flex: none; background: #1a2a36; overflow: hidden; color: #fff; }
-.mini-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.mini-view :is(video, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .mini-view .label { position: absolute; left: 6px; right: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.55); border-radius: 10px; padding: 2px 8px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .mini-actions { display: flex; justify-content: space-around; gap: 6px; padding: 8px; }
 
@@ -735,9 +735,9 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
   .tiles .strip { flex-direction: row; overflow: auto hidden; }
 }
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border-radius: 12px; overflow: hidden; background: var(--tile); color: inherit; min-width: 0; min-height: 0; container-type: size; }
-.tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.tile.contain video { object-fit: contain; }
-.tile.mirror video { transform: scaleX(-1); }
+.tile :is(video, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tile.contain :is(video, canvas) { object-fit: contain; }
+.tile.mirror :is(video, canvas) { transform: scaleX(-1); }
 .tile.speaking::after { content: ''; position: absolute; inset: 0; border: 2.5px solid #45b93c; border-radius: 12px; pointer-events: none; }
 .tile .label { display: flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); height: 26px; padding: 0 12px; border-radius: 13px; background: #0b1620cc; font-size: 13px; }
 .tile .label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
