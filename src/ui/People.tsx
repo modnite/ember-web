@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
+import { doing as busyWith } from '../lib/sending';
 import type { LookupResult, User } from '../lib/types';
 import { presenceOf, type Presence } from '../lib/format';
 import { STORED } from '../lib/storedNames';
@@ -12,7 +13,7 @@ const SECTIONS: [Presence, string][] = [['online', 'Available'], ['busy', 'Busy'
 
 /** Contacts by presence in sections that fold, requests to answer, and your friend code. */
 export function People({ onOpenChat, onTab }: { onOpenChat: (roomId: string) => void; onTab: (t: Tab) => void }) {
-  const { contacts, users, me, rooms, typing, activeCalls, openDm, acceptContact, removeContact, loadContacts, showToast } = useStore();
+  const { contacts, users, me, rooms, typing, sending, activeCalls, openDm, acceptContact, removeContact, loadContacts, showToast } = useStore();
   const [q, setQ] = useState('');
   const [remove, setRemove] = useState<User | null>(null);
   const [menu, setMenu] = useState<{ u: User; x: number; y: number } | null>(null);
@@ -30,6 +31,8 @@ export function People({ onOpenChat, onTab }: { onOpenChat: (roomId: string) => 
   const open = (u: User): void => said(openDm(u.id).then(onOpenChat));
   const doing = (u: User): string => {
     const dm = rooms.find((r) => r.kind === 'dm' && r.members.some((m) => m.id === u.id));
+    const sent = dm && sending[dm.id]?.[u.id];
+    if (sent) return `${busyWith(sent.what)}…`;
     if (dm && (typing[dm.id]?.[u.id] ?? 0) > Date.now()) return 'writing…';
     return Object.values(activeCalls).some((c) => c.participants.includes(u.id)) ? 'in a call' : u.statusMessage;
   };

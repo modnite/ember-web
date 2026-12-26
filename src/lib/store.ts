@@ -2,6 +2,7 @@ import { oneLine } from './formatting';
 import { create } from 'zustand';
 import { api, ApiError, onAuthLost } from './api';
 import { PIECES_FROM, SEALED_MAX, uploadInPieces } from './pieces';
+import { FADES_MS, kindOf, Outgoing } from './sending';
 import { backUpNow, backupSignedIn, forgetBackup } from './backupSync';
 import { decryptBody } from './decrypt';
 import { encodeEnvelope, encryptWithRoomKey, roomKeyFromGroup, sealBytes } from './crypto';
@@ -52,6 +53,8 @@ interface State {
   history: Record<string, 'loading' | 'more' | 'done'>;
   pending: Record<string, PendingMessage>;
   typing: Record<string, Record<string, number>>;
+  /** Who is sending what in each chat, until when it shows. */
+  sending: Record<string, Record<string, { what: string; until: number }>>;
   events: Record<string, RoomEvent[]>;
   /** When the last nudge arrived in each room, so the open chat can shake. */
   nudgeAt: Record<string, number>;
@@ -132,7 +135,14 @@ export const openChats = new Set<string>();
 let toastId = 0;
 let tmpCounter = 0;
 const TYPING_MS = 5000;
+const withoutSender = (all: State['sending'], roomId: string, userId: string): State['sending'] => {
+  const { [userId]: _gone, ...left } = all[roomId] ?? {};
+  void _gone;
+  return { ...all, [roomId]: left };
+};
 const lastTypingSent: Record<string, number> = {};
+/** What this browser is sending or recording, told to the others in the chat. */
+export const outgoing = new Outgoing((roomId, what) => realtime.send({ t: 'sending', roomId, what }));
 
 const sortRooms = (rooms: Room[]): Room[] => [...rooms].sort((a, b) => lastActivity(b) - lastActivity(a));
 
@@ -245,6 +255,7 @@ export const useStore = create<State>((set, get) => {
           if (loaded) next.messages = { ...st.messages, [m.roomId]: upsertMessage(loaded, m) };
           const typing = st.typing[m.roomId];
           if (typing && typing[m.userId]) next.typing = { ...st.typing, [m.roomId]: { ...typing, [m.userId]: 0 } };
+          if (m.attachments.length && st.sending[m.roomId]?.[m.userId]) next.sending = withoutSender(st.sending, m.roomId, m.userId);
           return next;
         });
         setBadge(get().rooms);
@@ -315,6 +326,17 @@ export const useStore = create<State>((set, get) => {
         const roomId = String(f.roomId);
         const userId = String(f.userId);
         set((st) => ({ typing: { ...st.typing, [roomId]: { ...st.typing[roomId], [userId]: f.typing ? Date.now() + TYPING_MS : 0 } } }));
+        break;
+      }
+      case 'sending': {
+        const roomId = String(f.roomId);
+        const userId = String(f.userId);
+        if (userId === s.me?.id) break;
+        if (typeof f.what !== 'string') { set((st) => ({ sending: withoutSender(st.sending, roomId, userId) })); break; }
+        const note = { what: f.what, until: Date.now() + FADES_MS };
+        set((st) => ({ sending: { ...st.sending, [roomId]: { ...st.sending[roomId], [userId]: note } } }));
+        // The end of it can get lost: gone by itself unless it was said again.
+        setTimeout(() => { if (get().sending[roomId]?.[userId] === note) set((st) => ({ sending: withoutSender(st.sending, roomId, userId) })); }, FADES_MS);
         break;
       }
       case 'presence': {
@@ -458,6 +480,7 @@ export const useStore = create<State>((set, get) => {
     history: {},
     pending: {},
     typing: {},
+    sending: {},
     events: {},
     nudgeAt: {},
     pendingJump: null,
@@ -659,6 +682,8 @@ export const useStore = create<State>((set, get) => {
       const room = get().rooms.find((r) => r.id === roomId);
       let first = true;
       for (const original of files) {
+        // From here on: a video can take a while to be made smaller before any of it goes out.
+        const over = outgoing.start(roomId, kindOf(original.name, original.type, original.size));
         try {
           // What is being done to a file that takes a while, and how far it is.
           let shown: string | null = null;
@@ -702,6 +727,8 @@ export const useStore = create<State>((set, get) => {
         } catch (e) {
           get().showToast(errorText(e));
           break;
+        } finally {
+          over();
         }
         first = false;
       }
