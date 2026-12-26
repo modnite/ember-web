@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The icon has Hearth's sky behind the butterfly instead of white, and turns dark in dark mode.
+- The butterfly sits in the middle of its icon.
 
 ## 0.22.0
 
