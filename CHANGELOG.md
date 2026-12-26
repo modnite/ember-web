@@ -6,6 +6,7 @@
 - Call settings have a Noise cancelling switch. It was always on before, and still is unless you turn it off.
 - Call settings have "Keep on top" in Chrome and Edge on a computer: the call goes on in a small window above your other windows.
 - The butterfly sits in the middle of its icon.
+- Picking another screen sharing quality in the call settings works right away, also while you are sharing. Before, it only counted from the next share.
 
 ## 0.22.0
 
