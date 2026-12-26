@@ -1,3 +1,4 @@
+import { keepCapture } from '../lib/keepCapture';
 import { STORED } from '../lib/storedNames';
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
@@ -752,7 +753,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
           <MediaPanel onEmoji={insertEmoji} onSticker={(x) => { setPanel(false); stick.current = true; sendSticker(roomId, x).catch((e: Error) => store.showToast(e.message)); }} onSend={(file) => { setPanel(false); stick.current = true; void sendFiles(roomId, [file]); }} onClose={() => { setPanel(false); input.current?.focus(); }} />
         ) : null}
         <input ref={picker} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
-        <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+        <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => { keepCapture(e.target.files); addFiles(e.target.files); e.target.value = ''; }} />
         <input ref={docs} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       </div>
 
