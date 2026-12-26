@@ -2,6 +2,7 @@ import { STORED } from './storedNames';
 import {
   ConnectionState, DisconnectReason, ExternalE2EEKeyProvider, ParticipantEvent, RemoteParticipant, Room, RoomEvent, Track,
   type LocalAudioTrack, type LocalParticipant, type LocalTrack, type LocalVideoTrack, type Participant, type RoomOptions, type ScreenShareCaptureOptions, type TrackPublishOptions, type VideoCaptureOptions, type VideoTrack,
+  VideoPreset,
 } from 'livekit-client';
 import { create } from 'zustand';
 import { api, ApiError } from './api';
@@ -541,6 +542,20 @@ const SHARE_SPEC = {
   sharp: { fps: 15, bitrate: 3_500_000, hint: 'text', giveWay: 'maintain-resolution' },
 } as const;
 
+/** A shared screen goes out in this size too. Whoever has a slow line gets it from the call server; the whole one wouldn't get through. */
+const SMALL_SHARE = new VideoPreset(960, 540, 450_000, 15);
+
+/** How a shared screen is published. */
+export function shareAs(quality: ShareQuality): TrackPublishOptions {
+  const spec = SHARE_SPEC[quality];
+  return {
+    screenShareEncoding: { maxBitrate: spec.bitrate, maxFramerate: spec.fps },
+    screenShareSimulcastLayers: [SMALL_SHARE],
+    degradationPreference: spec.giveWay === 'content' ? 'balanced' : spec.giveWay,
+    simulcast: true,
+  };
+}
+
 const SHARE_KEY = `${STORED}.share`;
 export function savedShareChoice(): ShareChoice {
   try {
@@ -567,7 +582,7 @@ export async function startScreenShare(choice: ShareChoice = savedShareChoice())
   try {
     // The browser never gives more pictures than asked for here, so the most, and then what this quality needs.
     const capture: ScreenShareCaptureOptions = { audio: choice.sound, systemAudio: 'include', contentHint: spec.hint, resolution: { width: 1920, height: 1080, frameRate: SHARE_SPEC.gaming.fps }, selfBrowserSurface: 'exclude', surfaceSwitching: 'include' };
-    const send: TrackPublishOptions = { screenShareEncoding: { maxBitrate: spec.bitrate, maxFramerate: spec.fps }, degradationPreference: spec.giveWay === 'content' ? 'balanced' : spec.giveWay, simulcast: false };
+    const send = shareAs(choice.quality);
     if (!me.getTrackPublication(Track.Source.ScreenShare)) {
       await me.setScreenShareEnabled(true, capture, send);
     } else {
@@ -607,7 +622,8 @@ export async function sendInQuality(me: LocalParticipant, quality: ShareQuality)
   track.mediaStreamTrack.contentHint = spec.hint;
   const limits = track.sender?.getParameters();
   if (track.sender && limits?.encodings?.length) {
-    for (const e of limits.encodings) Object.assign(e, { maxBitrate: spec.bitrate, maxFramerate: spec.fps });
+    // "q" is the small size, which stays as it is; a window too small for two sizes has only that name
+    for (const e of limits.encodings) if (e.rid !== 'q' || limits.encodings.length === 1) Object.assign(e, { maxBitrate: spec.bitrate, maxFramerate: spec.fps });
     await track.sender.setParameters(limits);
   }
   await track.mediaStreamTrack.applyConstraints({ ...track.mediaStreamTrack.getConstraints(), frameRate: spec.fps });

@@ -46,3 +46,14 @@ it('sends the shared screen in the newly picked quality', async () => {
   expect(applyConstraints).toHaveBeenCalledWith({ width: 1920, frameRate: 15 });
   expect(picture.contentHint).toBe('text');
 });
+
+it('leaves the small size for slow lines alone', async () => {
+  const setParameters = vi.fn();
+  const small = { rid: 'q', scaleResolutionDownBy: 2, maxBitrate: 450_000, maxFramerate: 15 };
+  const shared = {
+    mediaStreamTrack: { contentHint: '', getConstraints: () => ({}), applyConstraints: vi.fn() },
+    sender: { getParameters: () => ({ encodings: [{ ...small }, { rid: 'h', maxBitrate: 4_500_000, maxFramerate: 30 }] }), setParameters },
+  };
+  await sendInQuality({ getTrackPublication: () => ({ track: shared }) } as unknown as LocalParticipant, 'gaming');
+  expect(setParameters).toHaveBeenCalledWith({ encodings: [small, { rid: 'h', maxBitrate: 9_000_000, maxFramerate: 60 }] });
+});

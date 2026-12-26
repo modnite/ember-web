@@ -85,3 +85,23 @@ export async function giveWay(sender: RTCRtpSender, what: RTCDegradationPreferen
   if (p.degradationPreference === what) return;
   await sender.setParameters({ ...p, degradationPreference: what } as RTCRtpSendParameters);
 }
+
+/**
+ * Whether the small size for people on a slow line may go out as well. It takes its part of my line, and with two sizes the browser
+ * no longer makes the whole one smaller where that doesn't fit. So on a slow line there is one, and it adapts.
+ */
+const TWO_ABOVE = 3_500_000;
+const TWO_UNTIL = 2_500_000;
+export function twoFit(line: number, two: boolean): boolean {
+  return line > (two ? TWO_UNTIL : TWO_ABOVE);
+}
+
+/** Turns the small size off or lets it go out again. The whole one is off while everybody watching gets the small one, which then stays. */
+export async function fitSmall(sender: RTCRtpSender, two: boolean): Promise<void> {
+  const p = sender.getParameters();
+  const small = p.encodings?.find((e) => e.rid === 'q');
+  const whole = p.encodings?.find((e) => e.rid === 'h');
+  if (!small || !whole || small.active === (two || !whole.active)) return;
+  small.active = !small.active;
+  await sender.setParameters(p);
+}

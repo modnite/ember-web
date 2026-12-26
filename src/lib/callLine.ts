@@ -1,6 +1,6 @@
 import { ConnectionState, LocalVideoTrack, Room, RoomEvent, Track, type TrackPublishOptions } from 'livekit-client';
 import { Pulse, type Traffic } from './pulse';
-import { giveWay, watchScreen, type Watch } from './shareFit';
+import { fitSmall, giveWay, twoFit, watchScreen, type Watch } from './shareFit';
 import { heldBack, Uplink, type Size } from './uplink';
 
 /**
@@ -174,6 +174,8 @@ export function holdLine(room: Room, share: () => RTCDegradationPreference | 'co
     watched = screen;
     watch = screen && watchScreen(screen);
   };
+  let two = true;
+  let tight = 0;
   const fitShare = async (): Promise<void> => {
     if (stopped) return;
     const track = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track as LocalVideoTrack | undefined;
@@ -181,6 +183,12 @@ export function holdLine(room: Room, share: () => RTCDegradationPreference | 'co
     watchShare(track && what === 'content' ? track.mediaStreamTrack : null);
     if (!track?.sender || !what || room.state !== ConnectionState.Connected) return;
     await giveWay(track.sender, what !== 'content' ? what : !watch || watch.moving() ? 'balanced' : 'maintain-resolution');
+    let line = 0;
+    (await track.sender.getStats()).forEach((s) => { if (s.type === 'candidate-pair' && s.nominated) line = Math.max(line, s.availableOutgoingBitrate ?? 0); });
+    // every line looks slow in the first seconds
+    tight = line && !twoFit(line, two) ? tight + 1 : 0;
+    if (line && (!two || tight >= 3)) two = twoFit(line, two);
+    await fitSmall(track.sender, two);
   };
 
   let busy = false;
