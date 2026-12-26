@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A photo or video you take with the camera in a chat is saved to your device's downloads before it is sent.
+
 ## 0.23.1
 
 - Fixed: missing notifications. An open Hearth page kept them away even while it sat behind other windows. Now they only stay away while you are looking at Hearth.
