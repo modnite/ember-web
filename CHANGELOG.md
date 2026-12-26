@@ -3,7 +3,7 @@
 ## Next
 
 - Fixed: missing notifications. An open Hearth page kept them away even while it sat behind other windows. Now they only stay away while you are looking at Hearth.
-- You stay signed in as long as you use Hearth. It used to end after 30 days (needs the new server).
+- You stay signed in until you sign out. It used to end after 30 days (needs the new server).
 
 ## 0.23.0
 
