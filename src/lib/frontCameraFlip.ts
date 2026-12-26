@@ -1,4 +1,5 @@
 import { RoomEvent, Track, type LocalVideoTrack, type Room, type TrackProcessor } from 'livekit-client';
+import { STAND_IN } from './callLine';
 import { isBackCamera } from './mirror';
 import { usePrefs } from './prefs';
 
@@ -104,7 +105,7 @@ export function createFlipProcessor(): TrackProcessor<Track.Kind.Video> {
 /** Attach the flip to the camera track whenever one is published in this room (a restart or a front/back switch publishes again). */
 export function installFrontFlip(room: Room): void {
   room.on(RoomEvent.LocalTrackPublished, (pub) => {
-    if (pub.source !== Track.Source.Camera || !pub.track) return;
+    if (pub.source !== Track.Source.Camera || !pub.track || pub.trackName === STAND_IN) return;
     const track = pub.track as LocalVideoTrack;
     if (!phoneFlipsFrontCamera()) return;
     if (isBackCamera(track.mediaStreamTrack.getSettings().facingMode, track.mediaStreamTrack.label)) return;

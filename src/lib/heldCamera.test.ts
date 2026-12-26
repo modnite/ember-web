@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HeldCameras } from './heldCamera';
+import { HeldCameras, HeldPeople } from './heldCamera';
 
 describe('a camera that is sent anew', () => {
   it('keeps the old picture until the new one is there', () => {
@@ -31,5 +31,32 @@ describe('a camera that is sent anew', () => {
     h.look('a', 0, { is: 'on', track: 'old' });
     h.keepOnly(new Set(['b']));
     expect(h.look('a', 10, { is: 'none' })).toEqual({});
+  });
+});
+
+describe('my own line was gone', () => {
+  it('starts the wait for their picture afresh', () => {
+    const h = new HeldCameras<string>();
+    h.look('a', 0, { is: 'on', track: 'old' });
+    h.look('a', 1_000, { is: 'none' });
+    h.renew();
+    expect(h.look('a', 20_000, { is: 'coming' })).toEqual({ track: 'old', again: 5_000 });
+  });
+});
+
+describe('someone who comes straight back', () => {
+  const a = { identity: 'a' };
+  const b = { identity: 'b' };
+  it('keeps their place', () => {
+    const h = new HeldPeople<{ identity: string }>();
+    expect(h.look(0, [a, b]).people).toEqual([a, b]);
+    expect(h.look(100, [b])).toEqual({ people: [a, b], again: 2_000 });
+    expect(h.look(900, [b, a])).toEqual({ people: [a, b], again: undefined });
+  });
+  it('goes when they stay away', () => {
+    const h = new HeldPeople<{ identity: string }>();
+    h.look(0, [a, b]);
+    h.look(100, [b]);
+    expect(h.look(2_100, [b]).people).toEqual([b]);
   });
 });

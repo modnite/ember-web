@@ -81,8 +81,8 @@ for (const [width, height] of [[390, 664], [844, 390]]) {
       useCall.setState((s: any) => ({ people: s.people.map((p: any) => ({ ...p, camera: video() })) }));
     });
     const picturesFill = async () => {
-      await expect.poll(() => page.locator('.tile video').evaluateAll((els) => els.every((v) => (v as HTMLVideoElement).readyState >= 2 && !(v as HTMLVideoElement).paused))).toBe(true);
-      const sizes = await page.locator('.tile video').evaluateAll((els) => els.map((v) => {
+      await expect.poll(() => page.locator('.tile video:visible').evaluateAll((els) => els.every((v) => (v as HTMLVideoElement).readyState >= 2 && !(v as HTMLVideoElement).paused))).toBe(true);
+      const sizes = await page.locator('.tile video:visible').evaluateAll((els) => els.map((v) => {
         const a = v.getBoundingClientRect(), b = v.parentElement!.getBoundingClientRect();
         return Math.max(Math.abs(a.x-b.x), Math.abs(a.y-b.y), Math.abs(a.width-b.width), Math.abs(a.height-b.height));
       }));
@@ -94,7 +94,7 @@ for (const [width, height] of [[390, 664], [844, 390]]) {
     await page.screenshot({ path: `test-results/${info.project.name}-decoded-focus-${width}.png` });
     await page.getByRole('button', { name: 'Back to chats', exact: true }).click();
     const mini = page.locator('.call.mini');
-    await expect(mini.locator('video')).toHaveJSProperty('paused', false);
+    await expect(mini.locator('video:visible')).toHaveJSProperty('paused', false);
     const card = await mini.boundingBox();
     expect(card!.width).toBeLessThanOrEqual(241);
     expect(card!.height).toBeLessThan(height! - 90);

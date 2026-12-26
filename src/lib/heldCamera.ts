@@ -38,8 +38,45 @@ export class HeldCameras<T> {
     return { track: last.track, again: left };
   }
 
+  /** My own line was gone for a while: nothing was known in that time, so it doesn't count. */
+  renew(): void {
+    for (const s of this.seen.values()) s.gone = null;
+  }
+
   /** Forgets everyone who is no longer in the call. */
   keepOnly(ids: Set<string>): void {
     for (const id of [...this.seen.keys()]) if (!ids.has(id)) this.seen.delete(id);
+  }
+}
+
+/**
+ * Someone whose line changes leaves the call for a moment and comes straight back. They keep their place and their picture for that long.
+ * Whether someone means to leave can't be told: an app that only moves to another network says the same.
+ */
+export class HeldPeople<P extends { identity: string }> {
+  private seen = new Map<string, { person: P; gone: number | null }>();
+
+  clear(): void { this.seen.clear(); }
+  renew(): void {
+    for (const s of this.seen.values()) s.gone = null;
+  }
+
+  /** Who to show, given who is in the call now. [again] is in how many ms to ask again. */
+  look(now: number, here: P[]): { people: P[]; again?: number } {
+    const present = new Set(here.map((p) => p.identity));
+    for (const person of here) {
+      const s = this.seen.get(person.identity);
+      if (s) Object.assign(s, { person, gone: null });
+      else this.seen.set(person.identity, { person, gone: null });
+    }
+    let again: number | undefined;
+    for (const [id, s] of [...this.seen]) {
+      if (present.has(id)) continue;
+      s.gone ??= now;
+      const left = GONE_MS - (now - s.gone);
+      if (left <= 0) this.seen.delete(id);
+      else again = Math.min(again ?? left, left);
+    }
+    return { people: [...this.seen.values()].map((s) => s.person), again };
   }
 }

@@ -1,4 +1,4 @@
-import { ConnectionState, Room, RoomEvent, Track, type LocalVideoTrack, type TrackPublishOptions } from 'livekit-client';
+import { ConnectionState, LocalVideoTrack, Room, RoomEvent, Track, type TrackPublishOptions } from 'livekit-client';
 import { Pulse, type Traffic } from './pulse';
 import { giveWay, watchScreen, type Watch } from './shareFit';
 import { heldBack, Uplink, type Size } from './uplink';
@@ -37,9 +37,16 @@ async function traffic(room: Room): Promise<Traffic | null> {
 
 const networkKind = (): string | undefined => (navigator as Navigator & { connection?: { type?: string } }).connection?.type;
 
+/** What my camera's second track is called, which is sent while the first one is sent anew. */
+export const STAND_IN = 'camera-stand-in';
+/** A camera sent anew counts as arrived this long after its first picture went out: the others need a moment to get it. */
+const ARRIVES_AFTER = 3_000;
+/** With nobody looking, no picture ever goes out. */
+const FLOWS_WITHIN = 6_000;
+
 export interface Line {
   stop(): void;
-  /** Ends when the camera is not being sent anew, so that switching it on or off does not get in between. */
+  /** Ends when the camera is not being sent anew, so that switching it on or off does not get in between. Hurries that along. */
   settled(): Promise<void>;
 }
 
@@ -84,6 +91,28 @@ export function holdLine(room: Room, share: () => RTCDegradationPreference | 'co
     if (pulse.look(Date.now(), await traffic(room)) >= SILENT_LIMIT) move('nothing arrives');
   };
 
+  let resending = false;
+  let hurry: (() => void) | null = null;
+  let hurried: Promise<void> = Promise.resolve();
+  const pause = (ms: number): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout>;
+    return Promise.race([hurried, new Promise<void>((done) => { timer = setTimeout(done, ms); })]).finally(() => clearTimeout(timer));
+  };
+  /** Waits until the others can be expected to see this track. */
+  const arrived = async (track: LocalVideoTrack, skip: () => boolean): Promise<void> => {
+    const until = Date.now() + FLOWS_WITHIN;
+    let flows = false;
+    while (!flows && !skip() && Date.now() < until) {
+      (await track.sender?.getStats())?.forEach((s) => { if (s.type === 'outbound-rtp' && s.kind === 'video' && s.framesSent > 0) flows = true; });
+      if (!flows) await pause(200);
+    }
+    if (flows && !skip()) await pause(ARRIVES_AFTER);
+  };
+
+  /**
+   * A track keeps the sizes it was published with, so it is published anew. A second track with the same picture goes out meanwhile: the others
+   * always have one that runs. The camera itself is not stopped.
+   */
   const resend = async (track: LocalVideoTrack, one: boolean): Promise<void> => {
     const me = room.localParticipant;
     const pub = me.getTrackPublication(Track.Source.Camera);
@@ -93,12 +122,27 @@ export function holdLine(room: Room, share: () => RTCDegradationPreference | 'co
     const options: TrackPublishOptions = one
       ? { ...full, source: Track.Source.Camera, simulcast: false, videoEncoding: { maxBitrate: biggest || 1_700_000, maxFramerate: 30 } }
       : { ...full, source: Track.Source.Camera };
-    // Without stopping the camera itself.
-    await me.unpublishTrack(track, false);
-    await me.publishTrack(track, options);
+    let quick = false;
+    hurried = new Promise<void>((done) => { hurry = () => { quick = true; done(); }; });
+    const skip = (): boolean => stopped || quick;
+    const standIn = new LocalVideoTrack(track.mediaStreamTrack.clone(), undefined, true);
+    try {
+      await me.publishTrack(standIn, { ...options, name: STAND_IN });
+      await arrived(standIn, skip);
+      if (stopped) return;
+      await me.unpublishTrack(track, false);
+      // The camera must not stay away because of one failure.
+      await me.publishTrack(track, options).catch(() => me.publishTrack(track, options));
+      await arrived(track, skip);
+    } finally {
+      hurry = null;
+      await me.unpublishTrack(standIn, true).catch(() => undefined);
+      standIn.stop();
+    }
   };
 
   const measure = async (): Promise<void> => {
+    if (resending) return; // two are being sent
     const pub = room.localParticipant.getTrackPublication(Track.Source.Camera);
     const track = pub?.track as LocalVideoTrack | undefined;
     if (!track?.sender || pub?.isMuted || room.state !== ConnectionState.Connected) return;
@@ -118,8 +162,8 @@ export function holdLine(room: Room, share: () => RTCDegradationPreference | 'co
     const now = uplink.look({ at: seconds(), available, heldBack: heldBack(sizes), two: room.remoteParticipants.size === 1 });
     if (now === before) return;
     console.info(`call: upload of about ${Math.round((available ?? 0) / 1000)} kbit/s, sending ${now === 'one' ? 'one picture that adapts' : 'every size'}`);
-    sending = resend(track, now === 'one').catch((e: unknown) => { console.warn('call: the camera could not be sent anew', e); });
-    await sending;
+    resending = true;
+    sending = resend(track, now === 'one').catch((e: unknown) => { console.warn('call: the camera could not be sent anew', e); }).finally(() => { resending = false; });
   };
 
   let watched: MediaStreamTrack | null = null;
@@ -147,9 +191,10 @@ export function holdLine(room: Room, share: () => RTCDegradationPreference | 'co
   }, 1000);
 
   return {
-    settled: () => sending,
+    settled: () => { hurry?.(); return sending; },
     stop: () => {
       stopped = true;
+      hurry?.();
       clearInterval(timer);
       watchShare(null);
       room.off(RoomEvent.Reconnected, reconnected);
