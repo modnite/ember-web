@@ -8,6 +8,7 @@ import { api, ApiError } from './api';
 import { mediaKeyFromGroup } from './crypto';
 import { RoomFilter, canChangeBackground, type Background } from './background';
 import { installFrontFlip } from './frontCameraFlip';
+import { GONE_MS, HeldCameras, type CameraNow } from './heldCamera';
 import { realtime } from './realtime';
 import { playSound } from './sounds';
 import { usePrefs } from './prefs';
@@ -153,10 +154,27 @@ export function toggleMuteForMe(identity: string): void {
   refresh();
 }
 
+const held = new HeldCameras<VideoTrack>();
+let heldTimer = 0;
+
+/** The camera to show for someone else: the last one for a moment longer when it is sent anew. */
+function shownCamera(id: string, now: CameraNow<VideoTrack>): VideoTrack | undefined {
+  const { track, again } = held.look(id, performance.now(), now);
+  if (again !== undefined) {
+    window.clearTimeout(heldTimer);
+    heldTimer = window.setTimeout(refresh, Math.min(again, GONE_MS) + 20);
+  }
+  return track;
+}
+
 function personOf(p: Participant, local: boolean): CallPerson {
   const userId = p.identity.split(':')[0] ?? p.identity;
   const user = useStore.getState().users[userId];
-  const cam = p.getTrackPublication(Track.Source.Camera);
+  // While a camera is sent anew there can be two for a moment: the last one that works counts.
+  const cams = [...p.trackPublications.values()].filter((t) => t.source === Track.Source.Camera);
+  const cam = cams.filter((t) => t.track && !t.isMuted).at(-1) ?? cams.at(-1);
+  const on = !!cam && !cam.isMuted && !!cam.track;
+  const camera = local ? (cam?.track as VideoTrack | undefined) : shownCamera(p.identity, on ? { is: 'on', track: cam.track as VideoTrack } : { is: !cam ? 'none' : cam.isMuted ? 'muted' : 'coming' });
   const scr = p.getTrackPublication(Track.Source.ScreenShare);
   return {
     identity: p.identity,
@@ -164,10 +182,10 @@ function personOf(p: Participant, local: boolean): CallPerson {
     name: local ? useStore.getState().me?.displayName ?? 'You' : user?.displayName || p.name || 'Someone',
     isLocal: local,
     micOn: p.isMicrophoneEnabled,
-    camOn: !!cam && !cam.isMuted && !!cam.track,
+    camOn: local ? on : !!camera,
     speaking: p.isSpeaking,
     mutedByMe: !local && mutedForMe.has(p.identity),
-    camera: cam?.track as VideoTrack | undefined,
+    camera,
     screen: scr?.track as VideoTrack | undefined,
   };
 }
@@ -176,6 +194,7 @@ function refresh(): void {
   // While a dropped call is on its way back the room is empty: who was in it stays on screen, and my microphone and camera stay chosen.
   if (!room || room.state !== ConnectionState.Connected) return;
   for (const p of room.remoteParticipants.values()) p.setVolume(mutedForMe.has(p.identity) ? 0 : 1);
+  held.keepOnly(new Set(room.remoteParticipants.keys()));
   const people = [personOf(room.localParticipant, true), ...[...room.remoteParticipants.values()].map((p) => personOf(p, false))];
   const localCam = room.localParticipant.getTrackPublication(Track.Source.Camera);
   set({
