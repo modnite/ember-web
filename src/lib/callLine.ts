@@ -112,7 +112,7 @@ export function holdLine(room: Room, share: () => RTCDegradationPreference | 'co
     const sizes: Size[] = [];
     (await track.sender.getStats()).forEach((s) => {
       if (s.type === 'candidate-pair' && s.nominated && s.availableOutgoingBitrate) available = Math.max(available ?? 0, s.availableOutgoingBitrate);
-      if (s.type === 'outbound-rtp' && s.kind === 'video') sizes.push({ biggest: s.rid === 'f', rate: s.framesPerSecond ?? 0, reason: s.qualityLimitationReason });
+      if (s.type === 'outbound-rtp' && s.kind === 'video' && s.active !== false) sizes.push({ biggest: s.rid === 'f', rate: s.framesPerSecond ?? 0, reason: s.qualityLimitationReason });
     });
     const before = uplink.sending;
     const now = uplink.look({ at: seconds(), available, heldBack: heldBack(sizes), two: room.remoteParticipants.size === 1 });
