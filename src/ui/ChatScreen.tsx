@@ -22,6 +22,7 @@ import { EmojiPicker, MediaPanel } from './MediaPanel';
 import { AttachmentView, attachmentBlob, kind } from './media';
 import { MediaViewer, viewable } from './MediaViewer';
 import { Recorder } from './Recorder';
+import { busyLine } from '../lib/sending';
 import { voiceNotesOff, withoutHiddenVoiceNotes } from '../lib/voiceNotes';
 import { insertMention, mentionMatches, mentionTrigger, splitMentions, type Person } from '../lib/mentions';
 import { RoomInfo } from './RoomInfo';
@@ -265,7 +266,7 @@ const Bubble = memo(function Bubble({ m, room, meId, mine, first, says, text, qu
 
 export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { roomId: string; onBack: () => void; onClose: () => void; wide: boolean; active?: boolean }) {
   const store = useStore();
-  const { me, rooms, messages, pending, history, typing, e2ee, openRoom, send, sendFiles, events, replyTo, activeCalls } = store;
+  const { me, rooms, messages, pending, history, typing, sending, e2ee, openRoom, send, sendFiles, events, replyTo, activeCalls } = store;
   const editing = store.editing?.roomId === roomId ? store.editing : null;
   const room = rooms.find((r) => r.id === roomId);
   const list = messages[roomId];
@@ -495,7 +496,10 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   if (!room || !me) return <div className="empty-main">This chat is not available.</div>;
 
   const title = roomTitle(room, meId);
-  const typers = Object.entries(typing[roomId] ?? {}).filter(([uid, until]) => uid !== meId && until > Date.now()).map(([uid]) => room.members.find((u) => u.id === uid)?.displayName.split(' ')[0] ?? 'Someone');
+  const firstName = (uid: string): string => room.members.find((u) => u.id === uid)?.displayName.split(' ')[0] ?? 'Someone';
+  const senders = Object.entries(sending[roomId] ?? {});
+  const typers = Object.entries(typing[roomId] ?? {}).filter(([uid, until]) => uid !== meId && until > Date.now() && !sending[roomId]?.[uid]).map(([uid]) => firstName(uid));
+  const busy = busyLine(senders.map(([uid, x]) => ({ name: firstName(uid), what: x.what })), typers);
   const sub = room.kind === 'group' ? `${room.members.length} members` : (peer?.statusMessage ?? '');
   const sealedBlocked = room.encrypted && !e2ee.key;
   // Typing @ in a group lists its members; the list closes when the @ is part of something else (an email) or the name is finished.
@@ -663,7 +667,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
         ) : null}
       </div>
 
-      {typers.length ? <div className="typing-line" aria-live="polite">{typers.join(', ')} {typers.length > 1 ? 'are' : 'is'} typing…</div> : null}
+      {busy ? <div className="typing-line" aria-live="polite">{busy}</div> : null}
       {sealedBlocked ? <EncryptionBanner /> : null}
 
       <div className="composer-wrap">
@@ -697,7 +701,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
         ) : null}
         <div className="composer">
           {recording ? (
-            <Recorder onDone={(file) => { setRecording(false); if (file) void sendFiles(roomId, [file]); }} />
+            <Recorder roomId={roomId} onDone={(file) => { setRecording(false); if (file) void sendFiles(roomId, [file]); }} />
           ) : (
             <>
               <div className="field">

@@ -5,12 +5,13 @@ import { searchMessages, snippet, type Hit } from '../lib/search';
 import { listTime, messagePreview, roomPeer, roomPresence, roomTitle } from '../lib/format';
 import { isMuted } from '../lib/mute';
 import { useStore } from '../lib/store';
+import { doing } from '../lib/sending';
 import type { Message, Room } from '../lib/types';
 import { Avatar, Confirm, Icon, IconButton, MenuItem, Pop } from './kit';
 import { HomeHead, type Tab } from './Home';
 import { NewChat } from './NewChat';
 
-const Row = memo(function Row({ room, meId, selected, typing, calling, preview, onOpen, onMenu }: { room: Room; meId: string; selected: boolean; typing: boolean; calling: boolean; preview: string; onOpen: (id: string) => void; onMenu: (room: Room, x: number, y: number) => void }) {
+const Row = memo(function Row({ room, meId, selected, typing, calling, preview, onOpen, onMenu }: { room: Room; meId: string; selected: boolean; typing: string | null; calling: boolean; preview: string; onOpen: (id: string) => void; onMenu: (room: Room, x: number, y: number) => void }) {
   // A long press (touch) or a right click opens the chat's menu, where it can be archived, as in the Android app.
   const timer = useRef<number | null>(null);
   const longFired = useRef(false);
@@ -42,7 +43,7 @@ const Row = memo(function Row({ room, meId, selected, typing, calling, preview, 
         </span>
         <span className="line2">
           <span className="preview" style={typing ? { color: 'var(--h-typing)' } : calling ? { color: 'var(--h-online)' } : undefined}>
-            {typing ? 'typing…' : calling ? 'In a call' : last ? <EmojiText text={`${mine ? 'You: ' : room.kind === 'group' && last.user ? `${last.user.displayName.split(' ')[0]}: ` : ''}${preview}`} /> : 'No messages yet'}
+            {typing ? typing : calling ? 'In a call' : last ? <EmojiText text={`${mine ? 'You: ' : room.kind === 'group' && last.user ? `${last.user.displayName.split(' ')[0]}: ` : ''}${preview}`} /> : 'No messages yet'}
           </span>
           {unread ? <span className="badge" aria-label={`${room.unread} unread`}>{room.unread > 99 ? '99+' : room.unread}</span> : null}
         </span>
@@ -55,6 +56,7 @@ export function ChatList({ activeId, onOpen, onTab }: { activeId: string | null;
   const rooms = useStore((s) => s.rooms);
   const me = useStore((s) => s.me)!;
   const typing = useStore((s) => s.typing);
+  const sending = useStore((s) => s.sending);
   const text = useStore((s) => s.text);
   const [q, setQ] = useState('');
   const [archived, setArchived] = useState(false);
@@ -106,9 +108,11 @@ export function ChatList({ activeId, onOpen, onTab }: { activeId: string | null;
           {list.map((r) => {
             const t = typing[r.id];
             const isTyping = !!t && Object.entries(t).some(([uid, until]) => uid !== me.id && until > now);
+            const sender = Object.entries(sending[r.id] ?? {})[0];
+            const busy = sender ? `${r.kind === 'dm' ? '' : `${r.members.find((u) => u.id === sender[0])?.displayName.split(' ')[0] ?? 'Someone'} is `}${doing(sender[1].what)}…` : isTyping ? 'typing…' : null;
             const dec = r.lastMessage ? text(r.lastMessage) : null;
             const body = dec ? (dec.locked ? 'Sealed message' : dec.failed ? 'Could not read this message' : oneLine(dec.text)) : '';
-            return <Row key={r.id} room={r} meId={me.id} selected={r.id === activeId} typing={isTyping} calling={!!activeCalls[r.id]} preview={messagePreview(r.lastMessage, body)} onOpen={onOpen} onMenu={onMenu} />;
+            return <Row key={r.id} room={r} meId={me.id} selected={r.id === activeId} typing={busy} calling={!!activeCalls[r.id]} preview={messagePreview(r.lastMessage, body)} onOpen={onOpen} onMenu={onMenu} />;
           })}
           {!archived && archivedRooms.length > 0 ? (
             <button type="button" className="link" style={{ padding: '10px 16px', display: 'flex', gap: 8, alignItems: 'center' }} onClick={() => setArchived(true)}>
