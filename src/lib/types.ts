@@ -113,7 +113,14 @@ export interface CallToken {
   url: string;
   token: string;
   room: string;
+  /** Missing from servers that don't know call keys. */
+  encryption?: CallEncryption;
 }
+
+export interface CallWrap { eph: string; n: string; ct: string }
+/** The key a call has now, and this device's wrap of it. */
+export interface CallKeyNow { keyId: string | null; wrap: CallWrap | null }
+export interface CallEncryption extends Partial<CallKeyNow> { mode: 'none' | 'chat' | 'call' }
 
 export interface ActiveCall {
   roomId: string;

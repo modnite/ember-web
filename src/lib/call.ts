@@ -6,6 +6,7 @@ import {
 } from 'livekit-client';
 import { create } from 'zustand';
 import { api, ApiError } from './api';
+import { CallKey } from './callKey';
 import { mediaKeyFromGroup } from './crypto';
 import { RoomFilter, canChangeBackground, type Background } from './background';
 import { installFrontFlip } from './frontCameraFlip';
@@ -14,6 +15,7 @@ import { realtime } from './realtime';
 import { playSound } from './sounds';
 import { usePrefs } from './prefs';
 import { useStore } from './store';
+import type { CallEncryption, CallToken } from './types';
 import { ownRoomAudio } from './roomAudio';
 import { guardRoom } from './roomGuard';
 import { holdLine, type Line } from './callLine';
@@ -67,6 +69,10 @@ const set = useCall.setState;
 let room: Room | null = null;
 let stopAudio: (() => void) | null = null;
 let line: Line | null = null;
+/** How the room above is encrypted. That can't change in an open room, so another way takes another room. */
+let seal: { mode: CallEncryption['mode']; provider?: ExternalE2EEKeyProvider; worker?: Worker } = { mode: 'none' };
+let callKey: CallKey | null = null;
+realtime.on((frame) => callKey?.answer(frame));
 let generation = 0;
 let wake: WakeLockSentinel | null = null;
 let battery: { stop: () => void } | null = null;
@@ -249,76 +255,122 @@ function watchBattery(r: Room): void {
   }).catch(() => undefined);
 }
 
+/** Trying again doesn't help: the person has to do something first. */
+class Refused extends Error {}
+
+/** A place in the call. How it is encrypted is up to the server; it never becomes less than that here. */
+async function askToken(roomId: string, key: CallKey): Promise<CallToken & { encryption: CallEncryption }> {
+  const t = await api.callToken(roomId, key.forToken());
+  const { rooms, e2ee } = useStore.getState();
+  // A server that says nothing doesn't know call keys yet.
+  const encryption: CallEncryption = t.encryption ?? { mode: rooms.find((r) => r.id === roomId)?.encrypted ? 'chat' : 'none' };
+  if (!['none', 'chat', 'call'].includes(encryption.mode)) throw new Refused('Reload Hearth to join this call.');
+  if (encryption.mode === 'chat' && !e2ee.key) throw new Refused('This call is end-to-end encrypted. Set up encryption in this browser first.');
+  return { ...t, encryption };
+}
+
+/** Joins with the key set before anything of mine can go out. The key is fetched while the line is made. */
+async function enter(r: Room, roomId: string, { url, token, encryption }: CallToken & { encryption: CallEncryption }, key: CallKey): Promise<void> {
+  const { provider } = seal;
+  const setKey = async (): Promise<void> => {
+    if (encryption.mode === 'none') return;
+    const group = useStore.getState().e2ee.key;
+    const media = encryption.mode === 'call' ? await key.get(encryption) : group && mediaKeyFromGroup(group, roomId);
+    if (!media || !provider) throw new Error('This call has no key.');
+    await provider.setKey(media);
+  };
+  // Let LiveKit supply its configured STUN/TURN routes and transport fallback.
+  await Promise.all([r.connect(url, token), setKey()]);
+  if (encryption.mode !== 'none') await r.setE2EEEnabled(true);
+}
+
+/** Everything that hangs on the room, and its worker, which holds the key too. */
+async function closeRoom(): Promise<void> {
+  line?.stop(); line = null;
+  stopAudio?.(); stopAudio = null;
+  battery?.stop(); battery = null;
+  const [r, { worker }] = [room, seal];
+  room = null;
+  seal = { mode: 'none' };
+  await r?.disconnect().catch(() => undefined);
+  worker?.terminate();
+}
+
+function makeRoom(roomId: string, attempt: number, mode: CallEncryption['mode']): Room {
+  const prefs = usePrefs.getState();
+  const options: RoomOptions = {
+    adaptiveStream: true,
+    dynacast: true,
+    // The browser's own echo cancelling and noise suppression, as in the Hearth web client.
+    audioCaptureDefaults: { echoCancellation: true, noiseSuppression: prefs.lessNoise, autoGainControl: true },
+    videoCaptureDefaults: prefs.camId ? { deviceId: prefs.camId } : { facingMode: useCall.getState().facing },
+  };
+  if (prefs.micId) options.audioCaptureDefaults = { ...options.audioCaptureDefaults, deviceId: prefs.micId };
+  seal = { mode };
+  if (mode !== 'none') {
+    seal.provider = new ExternalE2EEKeyProvider();
+    seal.worker = new Worker(new URL('livekit-client/e2ee-worker', import.meta.url), { type: 'module' });
+    options.encryption = { keyProvider: seal.provider, worker: seal.worker };
+  }
+  const r = new Room(options);
+  room = r;
+  guardRoom(r, (e) => { if (room === r) useStore.getState().showToast(e.message || 'The camera or microphone could not be changed.'); });
+  stopAudio = ownRoomAudio(r);
+  installFrontFlip(r);
+  held.keepOnly(new Set());
+  for (const e of [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished, RoomEvent.ActiveSpeakersChanged]) r.on(e, refresh);
+  r.localParticipant.on(ParticipantEvent.IsSpeakingChanged, refresh);
+  r.on(RoomEvent.ParticipantDisconnected, (p) => set((st) => { const { [p.identity]: _gone, ...rest } = st.peerBattery; void _gone; return { peerBattery: rest }; }));
+  r.on(RoomEvent.DataReceived, (data, p, _kind, topic) => {
+    if ((topic !== BATTERY_TOPIC && topic !== OLD_BATTERY_TOPIC) || !p) return;
+    try {
+      const m = JSON.parse(new TextDecoder().decode(data)) as { level: number; charging?: boolean };
+      set((st) => {
+        const rest = { ...st.peerBattery };
+        if (m.charging || m.level > 20) delete rest[p.identity];
+        else rest[p.identity] = { name: personOf(p, false).name, level: m.level };
+        return { peerBattery: rest };
+      });
+      if (!m.charging && m.level <= 20 && usePrefs.getState().lowBatteryNotes) navigator.vibrate?.([200, 100, 200]);
+    } catch {
+      /* not a battery message */
+    }
+  });
+  r.on(RoomEvent.Disconnected, (reason) => {
+    if (room !== r || rejoining || useCall.getState().phase !== 'connected') return;
+    if (reason !== undefined && FINAL.includes(reason)) void leaveCall(false);
+    else void rejoin(r, roomId, attempt);
+  });
+  r.on(RoomEvent.Reconnecting, () => { if (room === r) set({ reconnecting: true }); });
+  r.on(RoomEvent.SignalReconnecting, () => { if (room === r) set({ reconnecting: true }); });
+  // A reconnected session keeps the published track, but the device behind it may be gone.
+  r.on(RoomEvent.Reconnected, () => { if (room === r) { held.renew(); heldPeople.renew(); set({ reconnecting: false }); refresh(); } void reassertMic(r, useCall.getState().micOn); });
+  return r;
+}
+
+/** What goes on for as long as the call does, once it is connected. */
+function lookAfter(r: Room): void {
+  watchBattery(r);
+  line = holdLine(r, () => { const q = useCall.getState().shareQuality; return q ? SHARE_SPEC[q].giveWay : null; });
+}
+
 /** Connect for real: from the lobby's Start or Join. */
 export async function connectCall(): Promise<void> {
   const s = useCall.getState();
   if (s.phase !== 'lobby' || !s.roomId) return;
   const roomId = s.roomId;
-  const store = useStore.getState();
-  const info = store.rooms.find((r) => r.id === roomId);
   set({ phase: 'connecting', error: null });
   const attempt = ++generation;
-  let owned: Room | null = null;
+  const key = callKey = new CallKey(roomId);
   try {
-    const options: RoomOptions = {
-      adaptiveStream: true,
-      dynacast: true,
-      // The browser's own echo cancelling and noise suppression, as in the Hearth web client.
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: usePrefs.getState().lessNoise, autoGainControl: true },
-      videoCaptureDefaults: usePrefs.getState().camId ? { deviceId: usePrefs.getState().camId } : { facingMode: s.facing },
-    };
-    if (usePrefs.getState().micId) options.audioCaptureDefaults = { ...options.audioCaptureDefaults, deviceId: usePrefs.getState().micId };
-    let provider: ExternalE2EEKeyProvider | undefined;
-    if (info?.encrypted) {
-      const key = store.e2ee.key;
-      if (!key) throw new Error('This call is end-to-end encrypted. Set up encryption in this browser first.');
-      provider = new ExternalE2EEKeyProvider();
-      options.encryption = { keyProvider: provider, worker: new Worker(new URL('livekit-client/e2ee-worker', import.meta.url), { type: 'module' }) };
-      await provider.setKey(mediaKeyFromGroup(key, roomId));
-    }
-    const r = new Room(options);
-    if (attempt !== generation) { await r.disconnect(); return; }
-    owned = r;
-    room = r;
-    guardRoom(r, (e) => { if (room === r) useStore.getState().showToast(e.message || 'The camera or microphone could not be changed.'); });
-    stopAudio = ownRoomAudio(r);
-    installFrontFlip(r);
-    held.keepOnly(new Set());
-    heldPeople.clear();
-    for (const e of [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished, RoomEvent.ActiveSpeakersChanged]) r.on(e, refresh);
-    r.localParticipant.on(ParticipantEvent.IsSpeakingChanged, refresh);
-    r.on(RoomEvent.ParticipantDisconnected, (p) => set((st) => { const { [p.identity]: _gone, ...rest } = st.peerBattery; void _gone; return { peerBattery: rest }; }));
-    r.on(RoomEvent.DataReceived, (data, p, _kind, topic) => {
-      if ((topic !== BATTERY_TOPIC && topic !== OLD_BATTERY_TOPIC) || !p) return;
-      try {
-        const m = JSON.parse(new TextDecoder().decode(data)) as { level: number; charging?: boolean };
-        set((st) => {
-          const rest = { ...st.peerBattery };
-          if (m.charging || m.level > 20) delete rest[p.identity];
-          else rest[p.identity] = { name: personOf(p, false).name, level: m.level };
-          return { peerBattery: rest };
-        });
-        if (!m.charging && m.level <= 20 && usePrefs.getState().lowBatteryNotes) navigator.vibrate?.([200, 100, 200]);
-      } catch {
-        /* not a battery message */
-      }
-    });
-    r.on(RoomEvent.Disconnected, (reason) => {
-      if (room !== r || rejoining || useCall.getState().phase !== 'connected') return;
-      if (reason !== undefined && FINAL.includes(reason)) void leaveCall(false);
-      else void rejoin(r, roomId, attempt);
-    });
-    r.on(RoomEvent.Reconnecting, () => { if (room === r) set({ reconnecting: true }); });
-    r.on(RoomEvent.SignalReconnecting, () => { if (room === r) set({ reconnecting: true }); });
-    // A reconnected session keeps the published track, but the device behind it may be gone.
-    r.on(RoomEvent.Reconnected, () => { if (room === r) { held.renew(); heldPeople.renew(); set({ reconnecting: false }); refresh(); } void reassertMic(r, useCall.getState().micOn); });
-    if (!s.joining) realtime.send({ t: 'call.start', roomId });
-    const { url, token } = await api.callToken(roomId);
+    // First, so that nobody's phone rings for a call I can't be in.
+    const place = await askToken(roomId, key);
     if (attempt !== generation) return;
-    // Let LiveKit supply its configured STUN/TURN routes and transport fallback.
-    await r.connect(url, token);
+    if (!s.joining) realtime.send({ t: 'call.start', roomId });
+    heldPeople.clear();
+    const r = makeRoom(roomId, attempt, place.encryption.mode);
+    await enter(r, roomId, place, key);
     if (attempt !== generation) { await r.disconnect(); return; }
-    if (provider) await r.setE2EEEnabled(true);
     await r.startAudio().catch(() => undefined);
     realtime.send({ t: 'call.join', roomId });
     if (s.joining && useStore.getState().ring?.roomId === roomId) realtime.send({ t: 'call.accept', roomId });
@@ -334,13 +386,11 @@ export async function connectCall(): Promise<void> {
     set({ canFlip: devices.length > 1 });
     refresh();
     void keepAwake();
-    watchBattery(r);
-    line = holdLine(r, () => { const q = useCall.getState().shareQuality; return q ? SHARE_SPEC[q].giveWay : null; });
+    lookAfter(r);
   } catch (e) {
-    void owned?.disconnect().catch(() => undefined);
     if (attempt !== generation) return;
-    stopAudio?.(); stopAudio = null;
-    room = null;
+    dropKey();
+    void closeRoom();
     set({ phase: 'error', error: e instanceof Error ? e.message : 'The call could not start.' });
   }
 }
@@ -352,6 +402,10 @@ let rejoining = false;
 
 /** The line was gone for longer than LiveKit tries. The call goes on for the others, so it is joined again until that works or I leave. */
 async function rejoin(r: Room, roomId: string, attempt: number): Promise<void> {
+  const key = callKey;
+  if (!key) return;
+  let refused: string | null = null;
+  let fresh = false;
   const { micOn, camOn } = useCall.getState();
   const since = Date.now();
   rejoining = true;
@@ -363,13 +417,24 @@ async function rejoin(r: Room, roomId: string, attempt: number): Promise<void> {
       if (n > 0) await waitForNetwork(Math.min(1000 * 2 ** (n - 1), 10_000));
       if (attempt !== generation) return;
       try {
-        const { url, token } = await api.callToken(roomId);
+        const place = await askToken(roomId, key);
         if (attempt !== generation) return;
-        await r.connect(url, token);
+        if (place.encryption.mode !== seal.mode) {
+          await closeRoom();
+          if (attempt !== generation) return;
+          r = makeRoom(roomId, attempt, place.encryption.mode);
+          fresh = true;
+        }
+        await enter(r, roomId, place, key);
       } catch (e) {
+        if (attempt !== generation) return;
+        // The app is too old for this call, or lacks what it takes.
+        if (e instanceof Refused || (e instanceof ApiError && (e.status === 426 || e.body?.code === 'call_encrypted'))) { refused = e.message; break; }
         // Not in this chat any more.
         if (e instanceof ApiError && (e.status === 403 || e.status === 404)) break;
         console.warn('call: could not join again yet', e);
+        // It may be in already, only without the key.
+        await r.disconnect().catch(() => undefined);
         continue;
       }
       if (attempt !== generation) { await r.disconnect(); return; }
@@ -379,13 +444,25 @@ async function rejoin(r: Room, roomId: string, attempt: number): Promise<void> {
         reassertMic(r, micOn),
         camOn ? r.localParticipant.setCameraEnabled(true, cameraOptions()).catch(cameraRefused) : Promise.resolve(),
       ]);
-      if (attempt === generation) { set({ reconnecting: false }); refresh(); }
+      if (attempt === generation) {
+        if (fresh) lookAfter(r);
+        set({ reconnecting: false });
+        refresh();
+      }
       return;
     }
   } finally {
     if (attempt === generation) rejoining = false;
   }
-  if (attempt === generation) await leaveCall();
+  if (attempt !== generation) return;
+  await leaveCall();
+  if (refused) set({ phase: 'error', error: refused });
+}
+
+/** The key goes with the call. */
+function dropKey(): void {
+  callKey?.drop();
+  callKey = null;
 }
 
 /** Waits [ms], or less when the network comes back before that. */
@@ -400,18 +477,13 @@ function waitForNetwork(ms: number): Promise<void> {
 export async function leaveCall(playEnd = true): Promise<void> {
   generation++;
   rejoining = false;
-  line?.stop(); line = null;
-  stopAudio?.(); stopAudio = null;
+  dropKey();
   mutedForMe.clear();
   const { roomId } = useCall.getState();
   if (roomId) realtime.send({ t: 'call.leave', roomId });
-  battery?.stop();
-  battery = null;
   void wake?.release().catch(() => undefined);
   wake = null;
-  const r = room;
-  room = null;
-  await r?.disconnect().catch(() => undefined);
+  await closeRoom();
   set({ phase: 'idle', roomId: null, people: [], sharing: false, lowBattery: null, peerBattery: {}, minimized: false, reconnecting: false });
   if (playEnd) playSound('end');
 }
