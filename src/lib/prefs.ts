@@ -57,10 +57,12 @@ export interface Prefs {
   backgroundColour: string;
   /** Whole pictures with bars around them in calls, instead of pictures that fill their tile. */
   fitVideo: boolean;
+  /** The call floats above other windows in a small window of its own, where the browser can do that. */
+  keepOnTop: boolean;
 }
 
 const KEY = `${STORED}.prefs`;
-const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, compact: false, framedTiles: true, lowBatteryNotes: true, showText: true, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, says: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'own', callSound: 'own', micId: '', camId: '', speakerId: '', background: 'off', backgroundColour: '#2f6f94', fitVideo: false };
+const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, compact: false, framedTiles: true, lowBatteryNotes: true, showText: true, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, says: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'own', callSound: 'own', micId: '', camId: '', speakerId: '', background: 'off', backgroundColour: '#2f6f94', fitVideo: false, keepOnTop: false };
 
 /** The first wallpaper choices (doodles, gradient, dots, plain) become a flat colour with the doodles switched on or off. */
 function migrate(saved: Record<string, unknown>): Record<string, unknown> {
