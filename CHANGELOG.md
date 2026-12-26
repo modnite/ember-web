@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The icon has Hearth's sky behind the butterfly instead of white, and turns dark in dark mode.
+
 ## 0.22.0
 
 - A file dropped beside a chat no longer makes the browser leave Hearth and open it. Dropped on a chat it is added to your message, as before.
