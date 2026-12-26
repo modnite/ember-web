@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changed, Motion } from './shareFit';
+import { changed, fitSmall, Motion, twoFit } from './shareFit';
 
 describe('what moves in a shared screen', () => {
   it('a short scroll is still a page', () => {
@@ -26,4 +26,17 @@ describe('what moves in a shared screen', () => {
     expect(changed(page, page.slice().fill(0, 0, 1000 * 4), false)).toBe(true);
     expect(changed(page, page.slice().fill(0, 0, 200 * 4), true)).toBe(true);
   });
+});
+
+it('sends the small size only where the line has room for both', async () => {
+  expect([twoFit(3e6, true), twoFit(2e6, true), twoFit(3e6, false), twoFit(4e6, false)]).toEqual([true, false, false, true]);
+  const run = async (small: boolean, whole: boolean, two: boolean): Promise<boolean> => {
+    const p = { encodings: [{ rid: 'q', active: small }, { rid: 'h', active: whole }] };
+    await fitSmall({ getParameters: () => p, setParameters: async () => undefined } as unknown as RTCRtpSender, two);
+    return p.encodings[0].active;
+  };
+  expect(await run(true, true, false)).toBe(false);
+  expect(await run(false, true, true)).toBe(true);
+  // everybody gets the small one
+  expect(await run(true, false, false)).toBe(true);
 });

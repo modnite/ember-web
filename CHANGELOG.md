@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: someone on a slow connection got no picture of a shared screen. Now they get a smaller one.
+
 ## 0.22.1
 
 - While someone sends a file, photo, video or voice note, or records one, the others in the chat see it where "is typing…" shows.
