@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.2
 
 - Fixed: someone on a slow connection got no picture of a shared screen. Now they get a smaller one.
 
