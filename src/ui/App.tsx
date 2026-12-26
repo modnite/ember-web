@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { useDesk } from '../lib/desk';
 import { watchIdle } from '../lib/idle';
+import { watchOnScreen } from '../lib/onScreen';
 import { usePrefs } from '../lib/prefs';
 import { desktopCloseChatWindows, desktopCloseWindow, desktopLayout, desktopOpenChat, desktopReady, desktopSetTitle, isDesktop, isSoloWindow } from '../lib/desktop';
 import { roomTitle } from '../lib/format';
@@ -111,7 +112,7 @@ export function App() {
     q.addEventListener('change', on);
     return () => q.removeEventListener('change', on);
   }, [theme, accent, wallpaper, doodles, wallpaperDim]);
-  useEffect(() => { void useStore.getState().init(); watchIdle(); onUpdateReady(() => setUpdate(true)); }, []);
+  useEffect(() => { void useStore.getState().init(); watchIdle(); watchOnScreen(); onUpdateReady(() => setUpdate(true)); }, []);
   useEffect(() => {
     const on = (): void => setHash(location.hash);
     window.addEventListener('hashchange', on);
