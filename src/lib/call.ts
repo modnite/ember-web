@@ -240,7 +240,7 @@ export async function connectCall(): Promise<void> {
       adaptiveStream: true,
       dynacast: true,
       // The browser's own echo cancelling and noise suppression, as in the Hearth web client.
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: usePrefs.getState().lessNoise, autoGainControl: true },
       videoCaptureDefaults: usePrefs.getState().camId ? { deviceId: usePrefs.getState().camId } : { facingMode: s.facing },
     };
     if (usePrefs.getState().micId) options.audioCaptureDefaults = { ...options.audioCaptureDefaults, deviceId: usePrefs.getState().micId };
@@ -456,6 +456,17 @@ export async function setBackground(background: Background): Promise<void> {
 export async function chooseDevice(kind: MediaDeviceKind, id: string): Promise<void> {
   usePrefs.getState().set(kind === 'audioinput' ? { micId: id } : kind === 'videoinput' ? { camId: id } : { speakerId: id });
   await room?.switchActiveDevice(kind, id || 'default').catch((e: Error) => useStore.getState().showToast(e.message));
+}
+
+/** Noise cancelling on or off, also in the middle of a call: the browser opens the microphone again with the new choice. */
+export async function setLessNoise(on: boolean): Promise<void> {
+  usePrefs.getState().set({ lessNoise: on });
+  if (!room) return;
+  const capture = { ...room.options.audioCaptureDefaults, noiseSuppression: on };
+  room.options.audioCaptureDefaults = capture;
+  const track = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+  // A muted microphone may be closed; it takes the choice when it opens.
+  if (track && !track.isMuted) await track.restartTrack(capture).catch((e: Error) => useStore.getState().showToast(e.message));
 }
 
 export async function toggleCamera(): Promise<void> {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BACKGROUNDS, BACKGROUND_COLOURS, canChangeBackground } from '../lib/background';
-import { SHARE_QUALITIES, canShareScreen, chooseDevice, savedShareChoice, saveShareChoice, setBackground, type ShareChoice, type ShareQuality } from '../lib/call';
+import { SHARE_QUALITIES, canShareScreen, chooseDevice, savedShareChoice, saveShareChoice, setBackground, setLessNoise, type ShareChoice, type ShareQuality } from '../lib/call';
 import { fullscreenOn, toggleFullscreen, canFullscreen } from '../lib/fullscreen';
 import { usePrefs } from '../lib/prefs';
 
@@ -37,7 +37,7 @@ function Pick({ title, value, options, onChange }: { title: string; value: strin
 
 /** Microphone, speaker and camera. [refresh] changes when a permission may have just been given, which is when the names become known. */
 export function DeviceLines({ refresh }: { refresh?: unknown }) {
-  const { micId, camId, speakerId } = usePrefs();
+  const { micId, camId, speakerId, lessNoise } = usePrefs();
   const [all, setAll] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
     let dead = false;
@@ -52,7 +52,7 @@ export function DeviceLines({ refresh }: { refresh?: unknown }) {
     if (!found.length) return null;
     return <Pick title={title} value={value} onChange={(id) => void chooseDevice(kind, id)} options={[{ id: '', label: 'System default' }, ...found.map((d, i) => ({ id: d.deviceId, label: d.label || `${title} ${i + 1}` }))]} />;
   };
-  return <>{row('Microphone', 'audioinput', micId)}{canPickSpeaker() ? row('Speaker', 'audiooutput', speakerId) : null}{row('Camera', 'videoinput', camId)}</>;
+  return <>{row('Microphone', 'audioinput', micId)}<Switch title="Noise cancelling" checked={lessNoise} onChange={(v) => void setLessNoise(v)} />{canPickSpeaker() ? row('Speaker', 'audiooutput', speakerId) : null}{row('Camera', 'videoinput', camId)}</>;
 }
 
 /** The room behind you, and the mirror. */
