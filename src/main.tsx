@@ -11,6 +11,7 @@ import { ignoreStrayDrops } from './lib/strayDrops';
 import { startServiceWorker } from './lib/update';
 import { installViewport } from './lib/viewport';
 import { App } from './ui/App';
+import { watchFloat } from './lib/float';
 
 {
   const p = usePrefs.getState();
@@ -23,6 +24,7 @@ openLinksOutside();
 ignoreStrayDrops();
 unlockAudio();
 startServiceWorker();
+watchFloat();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

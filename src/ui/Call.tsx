@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { VideoTrack } from 'livekit-client';
 import { RoomFilter } from '../lib/background';
-import { canShareScreen, cancelLobby, connectCall, dismissError, flipCamera, leaveCall, setLobby, setMinimized, startScreenShare, stopScreenShare, toggleCamera, toggleMic, toggleMuteForMe, useCall, type CallPerson } from '../lib/call';
+import { canShareScreen, cancelLobby, connectCall, dismissError, flipCamera, leaveCall, setLobby, startScreenShare, stopScreenShare, toggleCamera, toggleMic, toggleMuteForMe, useCall, type CallPerson } from '../lib/call';
+import { leaveCallScreen, returnToCall, useFloat } from '../lib/float';
 import { roomPeer, roomTitle } from '../lib/format';
 import { usePrefs } from '../lib/prefs';
 import { realtime } from '../lib/realtime';
@@ -93,6 +95,7 @@ export function CallScreen() {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [c.phase]);
+  useEffect(() => { if (c.minimized) { setPanel(null); setMenu(null); } }, [c.minimized]);
   const shows = c.phase === 'connected' || c.phase === 'connecting';
   useLayoutEffect(() => {
     const el = stage.current;
@@ -147,7 +150,7 @@ export function CallScreen() {
   return (
     <div className="call" role="dialog" aria-modal="true" aria-label={`Call with ${title}`}>
       <div className="call-top">
-        <button type="button" className="call-back" aria-label="Back to chats" title="Back to chats" onClick={() => setMinimized(true)}><Icon name="back" /></button>
+        <button type="button" className="call-back" aria-label="Back to chats" title="Back to chats" onClick={leaveCallScreen}><Icon name="back" /></button>
         <div className="grow"><b>{title}</b><small><i className="on" />{c.phase === 'connecting' ? 'Connecting…' : c.reconnecting ? 'Reconnecting…' : people.length < 2 ? 'Ringing…' : `${people.length} connected · ${elapsed(c.startedAt, now)}`}</small></div>
         {c.sharing ? <button type="button" className="stop-share" onClick={() => void stopScreenShare()}>Stop sharing</button> : null}
       </div>
@@ -200,24 +203,27 @@ function PersonMenu({ person: p, x, y, large, onLarge, onClose }: { person: Call
 /** The call as a small window over the app: the other person (or whoever speaks) and the buttons that matter. Tap it to go back to the full call. */
 function Mini({ title, people, elapsed: time }: { title: string; people: CallPerson[]; elapsed: string }) {
   const c = useCall();
+  const float = useFloat((s) => s.win);
   const user = useStore((s) => s.users);
   const remote = people.filter((p) => !p.isLocal);
   const main = remote.find((p) => p.screen) ?? remote.find((p) => p.speaking) ?? remote[0] ?? people[0];
   const track = main ? main.screen ?? main.camera : undefined;
   const show = !!main && !!track && (main.camOn || !!main.screen);
-  return (
-    <div className="call mini" role="region" aria-label={`Call with ${title}`}>
-      <button type="button" className="mini-view" aria-label="Return to the call" onClick={() => setMinimized(false)}>
+  const view = (
+    <div className={`call mini${float ? ' floating' : ''}`} role="region" aria-label={`Call with ${title}`}>
+      <button type="button" className="mini-view" aria-label="Return to the call" onClick={returnToCall}>
         {show ? <TrackVideo track={track} /> : <Avatar user={main ? user[main.userId] : undefined} name={main?.name ?? title} size={56} presence="online" />}
         <span className="label">{title} · {time}</span>
       </button>
       <div className="mini-actions">
         <CallButton icon={c.micOn ? 'mic' : 'micOff'} label={c.micOn ? 'Mute' : 'Unmute'} pressed={c.micOn} onClick={() => void toggleMic()} className="small" />
-        <CallButton icon="fullscreen" label="Return to the call" onClick={() => setMinimized(false)} className="small" />
+        <CallButton icon="fullscreen" label="Return to the call" onClick={returnToCall} className="small" />
         <CallButton icon="callEnd" label="Leave the call" className="end small" onClick={() => void leaveCall()} />
       </div>
     </div>
   );
+  // the key starts it afresh in the other window, so its video is attached there
+  return float ? createPortal(view, float.document.body, 'float') : view;
 }
 
 /** Before joining: see yourself, switch the microphone and camera, then Start or Join. The picture is mirrored like the Android app's. */

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BACKGROUNDS, BACKGROUND_COLOURS, canChangeBackground } from '../lib/background';
 import { SHARE_QUALITIES, canShareScreen, chooseDevice, savedShareChoice, saveShareChoice, setBackground, setLessNoise, type ShareChoice, type ShareQuality } from '../lib/call';
+import { canFloat, openFloat } from '../lib/float';
 import { fullscreenOn, toggleFullscreen, canFullscreen } from '../lib/fullscreen';
 import { usePrefs } from '../lib/prefs';
 
@@ -75,7 +76,7 @@ export function PictureLines() {
 
 /** Everything behind the settings button of a call, the same rows as in the desktop app. */
 export function CallSettings({ focus, onFocus }: { focus: boolean; onFocus: (on: boolean) => void }) {
-  const { fitVideo, set } = usePrefs();
+  const { fitVideo, keepOnTop, set } = usePrefs();
   const [full, setFull] = useState(fullscreenOn());
   const [share, setShare] = useState<ShareChoice>(savedShareChoice);
   useEffect(() => {
@@ -93,6 +94,7 @@ export function CallSettings({ focus, onFocus }: { focus: boolean; onFocus: (on:
       <Choices title="Layout" value={focus ? 'focus' : 'grid'} options={[{ id: 'grid', label: 'Grid' }, { id: 'focus', label: 'Focus' }]} onChange={(v) => onFocus(v === 'focus')} />
       <Choices title="Video" value={fitVideo ? 'fit' : 'fill'} options={[{ id: 'fit', label: 'Fit' }, { id: 'fill', label: 'Fill' }]} onChange={(v) => set({ fitVideo: v === 'fit' })} />
       {canFullscreen() ? <Switch title="Full screen" checked={full} onChange={toggleFullscreen} /> : null}
+      {canFloat() ? <Switch title="Keep on top" checked={keepOnTop} onChange={(v) => { set({ keepOnTop: v }); if (v) void openFloat(); }} /> : null}
       {canShareScreen() ? (
         <>
           <Pick title="Screen sharing quality" value={share.quality} options={SHARE_QUALITIES} onChange={(v) => change({ quality: v as ShareQuality })} />

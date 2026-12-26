@@ -322,6 +322,8 @@ svg.ico { width: 24px; height: 24px; fill: var(--on-surface-variant); flex: none
 
 .call.mini { inset: auto; right: calc(var(--safe-right) + 12px); bottom: calc(var(--safe-bottom) + 76px); width: 168px; height: auto; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); z-index: 70; background: var(--call-bg); }
 @media (min-width: 900px) { .call.mini { bottom: 20px; right: 20px; width: 240px; } }
+.call.mini.floating { inset: 0; width: auto; height: 100%; border-radius: 0; box-shadow: none; }
+.floating .mini-view { flex: 1; height: auto; min-height: 0; }
 .mini-view { position: relative; display: grid; place-items: center; width: 100%; height: clamp(80px, calc(var(--vh, 100dvh) * 0.34), 224px); flex: none; background: #1a2a36; overflow: hidden; color: #fff; }
 .mini-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .mini-view .label { position: absolute; left: 6px; right: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.55); border-radius: 10px; padding: 2px 8px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
