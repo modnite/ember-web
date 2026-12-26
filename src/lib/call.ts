@@ -8,7 +8,7 @@ import { api, ApiError } from './api';
 import { mediaKeyFromGroup } from './crypto';
 import { RoomFilter, canChangeBackground, type Background } from './background';
 import { installFrontFlip } from './frontCameraFlip';
-import { GONE_MS, HeldCameras, type CameraNow } from './heldCamera';
+import { GONE_MS, HeldCameras, HeldPeople, type CameraNow } from './heldCamera';
 import { realtime } from './realtime';
 import { playSound } from './sounds';
 import { usePrefs } from './prefs';
@@ -155,15 +155,17 @@ export function toggleMuteForMe(identity: string): void {
 }
 
 const held = new HeldCameras<VideoTrack>();
+const heldPeople = new HeldPeople<CallPerson>();
 let heldTimer = 0;
+const refreshIn = (ms: number): void => {
+  window.clearTimeout(heldTimer);
+  heldTimer = window.setTimeout(refresh, Math.min(ms, GONE_MS) + 20);
+};
 
 /** The camera to show for someone else: the last one for a moment longer when it is sent anew. */
 function shownCamera(id: string, now: CameraNow<VideoTrack>): VideoTrack | undefined {
   const { track, again } = held.look(id, performance.now(), now);
-  if (again !== undefined) {
-    window.clearTimeout(heldTimer);
-    heldTimer = window.setTimeout(refresh, Math.min(again, GONE_MS) + 20);
-  }
+  if (again !== undefined) refreshIn(again);
   return track;
 }
 
@@ -194,8 +196,10 @@ function refresh(): void {
   // While a dropped call is on its way back the room is empty: who was in it stays on screen, and my microphone and camera stay chosen.
   if (!room || room.state !== ConnectionState.Connected) return;
   for (const p of room.remoteParticipants.values()) p.setVolume(mutedForMe.has(p.identity) ? 0 : 1);
-  held.keepOnly(new Set(room.remoteParticipants.keys()));
-  const people = [personOf(room.localParticipant, true), ...[...room.remoteParticipants.values()].map((p) => personOf(p, false))];
+  const { people: others, again } = heldPeople.look(performance.now(), [...room.remoteParticipants.values()].map((p) => personOf(p, false)));
+  if (again !== undefined) refreshIn(again);
+  held.keepOnly(new Set(others.map((p) => p.identity)));
+  const people = [personOf(room.localParticipant, true), ...others];
   const localCam = room.localParticipant.getTrackPublication(Track.Source.Camera);
   set({
     people,
@@ -278,6 +282,8 @@ export async function connectCall(): Promise<void> {
     guardRoom(r, (e) => { if (room === r) useStore.getState().showToast(e.message || 'The camera or microphone could not be changed.'); });
     stopAudio = ownRoomAudio(r);
     installFrontFlip(r);
+    held.keepOnly(new Set());
+    heldPeople.clear();
     for (const e of [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished, RoomEvent.ActiveSpeakersChanged]) r.on(e, refresh);
     r.localParticipant.on(ParticipantEvent.IsSpeakingChanged, refresh);
     r.on(RoomEvent.ParticipantDisconnected, (p) => set((st) => { const { [p.identity]: _gone, ...rest } = st.peerBattery; void _gone; return { peerBattery: rest }; }));
@@ -304,7 +310,7 @@ export async function connectCall(): Promise<void> {
     r.on(RoomEvent.Reconnecting, () => { if (room === r) set({ reconnecting: true }); });
     r.on(RoomEvent.SignalReconnecting, () => { if (room === r) set({ reconnecting: true }); });
     // A reconnected session keeps the published track, but the device behind it may be gone.
-    r.on(RoomEvent.Reconnected, () => { if (room === r) { set({ reconnecting: false }); refresh(); } void reassertMic(r, useCall.getState().micOn); });
+    r.on(RoomEvent.Reconnected, () => { if (room === r) { held.renew(); heldPeople.renew(); set({ reconnecting: false }); refresh(); } void reassertMic(r, useCall.getState().micOn); });
     if (!s.joining) realtime.send({ t: 'call.start', roomId });
     const { url, token } = await api.callToken(roomId);
     if (attempt !== generation) return;
@@ -348,6 +354,7 @@ async function rejoin(r: Room, roomId: string, attempt: number): Promise<void> {
   const { micOn, camOn } = useCall.getState();
   const since = Date.now();
   rejoining = true;
+  heldPeople.clear();
   // The picture that stood still is gone; the name and avatar stay.
   set((s) => ({ reconnecting: true, sharing: false, people: s.people.map((p) => ({ ...p, camera: undefined, screen: undefined, speaking: false })) }));
   try {
@@ -454,6 +461,8 @@ export async function setBackground(background: Background): Promise<void> {
   const was = usePrefs.getState().background;
   usePrefs.getState().set({ background });
   if (!room || was === background || (was !== 'off' && background !== 'off')) return;
+  await line?.settled();
+  if (!room) return;
   const pub = room.localParticipant.getTrackPublication(Track.Source.Camera);
   const track = pub?.track as LocalVideoTrack | undefined;
   try {
@@ -474,6 +483,7 @@ export async function setBackground(background: Background): Promise<void> {
 /** Another microphone, camera or speaker, also in the middle of a call. */
 export async function chooseDevice(kind: MediaDeviceKind, id: string): Promise<void> {
   usePrefs.getState().set(kind === 'audioinput' ? { micId: id } : kind === 'videoinput' ? { camId: id } : { speakerId: id });
+  if (kind === 'videoinput') await line?.settled();
   await room?.switchActiveDevice(kind, id || 'default').catch((e: Error) => useStore.getState().showToast(e.message));
 }
 

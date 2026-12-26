@@ -21,40 +21,69 @@ function CallButton({ icon, label, onClick, pressed, className = '' }: { icon: I
 const isPicture = (el: HTMLVideoElement): boolean => el.readyState >= 2 && el.videoWidth > 16;
 
 /**
- * Attach a LiveKit track to a video element; always muted here (sound comes from the room's own audio elements). Under it lies its last picture,
- * no more than half a second old: when the camera is sent anew (lib/heldCamera.ts) the video is empty until the new track's first picture.
+ * Attach a LiveKit track to a video element; always muted here (sound comes from the room's own audio elements). There are two elements: when the
+ * camera is sent anew (lib/heldCamera.ts) the old picture runs on until the new track has one. Under them lies the last picture, no more than half
+ * a second old, for when the old one is gone before that.
  */
 function TrackVideo({ track, mirror }: { track: VideoTrack; mirror?: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
+  const one = useRef<HTMLVideoElement>(null);
+  const two = useRef<HTMLVideoElement>(null);
   const last = useRef<HTMLCanvasElement>(null);
+  type Playing = { el: HTMLVideoElement; track: VideoTrack } | null;
+  const playing = useRef<{ now: Playing; next: Playing }>({ now: null, next: null });
   const mirrored = mirror ? 'mirrored' : undefined;
+  const drop = (p: Playing): void => { if (p) { p.track.detach(p.el); p.el.style.visibility = 'hidden'; } };
   useEffect(() => {
-    const el = ref.current;
+    const p = playing.current;
+    if (p.next) { drop(p.next); p.next = null; }
+    if (p.now?.track === track) return;
+    const el = p.now?.el === one.current ? two.current : one.current;
     if (!el) return;
+    el.style.visibility = 'hidden';
     track.attach(el);
-    return () => { track.detach(el); };
+    p.next = { el, track };
   }, [track]);
   useEffect(() => {
-    const el = ref.current;
+    const els = [one.current, two.current];
     const under = last.current;
-    if (!el || !under) return;
-    const keep = (): void => {
+    if (!els[0] || !els[1] || !under) return;
+    const look = (): void => {
+      const p = playing.current;
+      if (p.next && isPicture(p.next.el)) {
+        const old = p.now;
+        p.now = p.next;
+        p.next = null;
+        p.now.el.style.visibility = '';
+        drop(old);
+      }
+      const el = p.now?.el;
+      if (!el) return;
+      el.style.visibility = el.videoWidth > 0 && el.videoWidth <= 16 ? 'hidden' : '';
       if (!isPicture(el)) return;
       const width = Math.min(640, el.videoWidth);
       const height = Math.round((width * el.videoHeight) / el.videoWidth);
       if (under.width !== width || under.height !== height) Object.assign(under, { width, height });
       under.getContext('2d')?.drawImage(el, 0, 0, width, height);
     };
-    const look = (): void => { el.style.visibility = el.videoWidth > 0 && el.videoWidth <= 16 ? 'hidden' : ''; keep(); };
     const events = ['resize', 'loadeddata', 'emptied'];
-    for (const e of events) el.addEventListener(e, look);
-    const timer = window.setInterval(keep, 500);
+    for (const el of els) if (el !== playing.current.now?.el) el!.style.visibility = 'hidden';
+    for (const el of els) for (const e of events) el!.addEventListener(e, look);
+    const timer = window.setInterval(look, 500);
     return () => {
       window.clearInterval(timer);
-      for (const e of events) el.removeEventListener(e, look);
+      for (const el of els) for (const e of events) el!.removeEventListener(e, look);
+      drop(playing.current.now);
+      drop(playing.current.next);
+      playing.current = { now: null, next: null };
     };
   }, []);
-  return <><canvas ref={last} width={0} height={0} aria-hidden="true" className={mirrored} /><video ref={ref} autoPlay playsInline muted className={mirrored} /></>;
+  return (
+    <>
+      <canvas ref={last} width={0} height={0} aria-hidden="true" className={mirrored} />
+      <video ref={one} autoPlay playsInline muted className={mirrored} />
+      <video ref={two} autoPlay playsInline muted className={mirrored} />
+    </>
+  );
 }
 
 function Tile({ p, small, onClick, onLarge }: { p: CallPerson; small?: boolean; onClick: (e: React.MouseEvent) => void; onLarge: () => void }) {

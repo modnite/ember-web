@@ -6,7 +6,7 @@
 - Call settings have a Noise cancelling switch. It was always on before, and still is unless you turn it off.
 - Call settings have "Keep on top" in Chrome and Edge on a computer: the call goes on in a small window above your other windows.
 - The butterfly sits in the middle of its icon.
-- Someone's camera no longer seems to go off and on when their app changes how it sends the picture: the old picture stays until the new one is there.
+- Fixed: people's cameras went off and on by themselves in calls. When your camera has to be sent another way, the new picture now runs before the old one stops. When someone's connection moves to another network or is repaired, their last picture and their place stay until it is back.
 - Fixed: in a call with one other person your camera could switch the way it is sent again and again, and they lost your picture for a second or two each time.
 - Picking another screen sharing quality in the call settings works right away, also while you are sharing. Before, it only counted from the next share.
 
