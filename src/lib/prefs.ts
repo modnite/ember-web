@@ -49,6 +49,8 @@ export interface Prefs {
   callSound: 'own' | 'none' | 'file';
   /** The devices chosen for calls (empty: the browser's own choice). */
   micId: string;
+  /** Background noise is taken out of the microphone in calls. */
+  lessNoise: boolean;
   camId: string;
   speakerId: string;
   /** What stands behind you in calls. */
@@ -62,7 +64,7 @@ export interface Prefs {
 }
 
 const KEY = `${STORED}.prefs`;
-const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, compact: false, framedTiles: true, lowBatteryNotes: true, showText: true, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, flipFront: 'auto', crashReports: true, says: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'own', callSound: 'own', micId: '', camId: '', speakerId: '', background: 'off', backgroundColour: '#2f6f94', fitVideo: false, keepOnTop: false };
+const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, compact: false, framedTiles: true, lowBatteryNotes: true, showText: true, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, lessNoise: true, flipFront: 'auto', crashReports: true, says: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'own', callSound: 'own', micId: '', camId: '', speakerId: '', background: 'off', backgroundColour: '#2f6f94', fitVideo: false, keepOnTop: false };
 
 /** The first wallpaper choices (doodles, gradient, dots, plain) become a flat colour with the doodles switched on or off. */
 function migrate(saved: Record<string, unknown>): Record<string, unknown> {

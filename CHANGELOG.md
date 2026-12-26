@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The icon has Hearth's sky behind the butterfly instead of white, and turns dark in dark mode.
+- Call settings have a Noise cancelling switch. It was always on before, and still is unless you turn it off.
 - Call settings have "Keep on top" in Chrome and Edge on a computer: the call goes on in a small window above your other windows.
 - The butterfly sits in the middle of its icon.
 
