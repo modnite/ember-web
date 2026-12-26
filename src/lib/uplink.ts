@@ -2,6 +2,7 @@
  * How my camera goes out. Normally in three sizes at once, so that everyone in the call gets the one their own line can take. On a slow upload
  * (mobile data) the three compete: the small ones are paid for first, the big one never fits, and the other person sees 360 or 180 lines while
  * part of the line stays unused. With only one other person in the call one picture that adapts to the line looks much better, so that is sent then.
+ * Changing takes the picture away for a second or two, so on one line it happens at most once each way.
  *
  * The same rule and numbers are in the Android app (Uplink.kt) and the desktop app (uplink.rs): change all three together.
  */
@@ -20,20 +21,16 @@ export interface UplinkLook {
 }
 
 /** A new picture needs this long before the estimate of the line means anything. */
-const SETTLE = 10;
-const WEAK_FOR = 6;
-const GOOD_FOR = 10;
-const GOOD_FOR_MOST = 300;
-/** Going back to three sizes and failing again within this time makes the next try wait twice as long. */
-const SOON = 60;
+const SETTLE = 20;
+const WEAK_FOR = 15;
+const GOOD_FOR = 60;
 
 export class Uplink {
   sending: Sending = 'all';
   private changed: number | null = null;
   private weak: number | null = null;
   private good: number | null = null;
-  private patience = GOOD_FOR;
-  private triedBefore = false;
+  private wentBack = false;
 
   /** [need]: what all sizes together may use, in bits a second. */
   constructor(private readonly need: number) {}
@@ -47,15 +44,13 @@ export class Uplink {
     }
     if (available === null || at - this.changed < SETTLE) return this.sending;
     if (this.sending === 'all') {
-      this.weak = heldBack && available < this.need * 0.75 ? this.weak ?? at : null;
-      if (this.weak !== null && at - this.weak >= WEAK_FOR) {
-        this.patience = this.triedBefore && at - this.changed < SOON ? Math.min(this.patience * 2, GOOD_FOR_MOST) : GOOD_FOR;
-        this.change('one', at);
-      }
+      // Below this the big picture doesn't fit next to the small ones, or only just.
+      this.weak = heldBack && !this.wentBack && available < this.need * 0.45 ? this.weak ?? at : null;
+      if (this.weak !== null && at - this.weak >= WEAK_FOR) this.change('one', at);
     } else {
       this.good = available >= this.need * 1.1 ? this.good ?? at : null;
-      if (this.good !== null && at - this.good >= this.patience) {
-        this.triedBefore = true;
+      if (this.good !== null && at - this.good >= GOOD_FOR) {
+        this.wentBack = true;
         this.change('all', at);
       }
     }
@@ -66,8 +61,7 @@ export class Uplink {
   newLine(at: number): void {
     this.changed = at;
     this.weak = this.good = null;
-    this.patience = GOOD_FOR;
-    this.triedBefore = false;
+    this.wentBack = false;
   }
 
   private change(to: Sending, at: number): void {
