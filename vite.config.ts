@@ -28,8 +28,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'any',
-        background_color: '#E8F5FB',
-        theme_color: '#8FD0EE',
+        background_color: '#D3EDF8',
+        theme_color: '#55B3DF',
         categories: ['social', 'communication'],
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

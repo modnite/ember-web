@@ -12,14 +12,15 @@ export type WallpaperChoice = 'default' | 'accent' | 'photo';
 /** Hearth's own blue plus a handful of others. A custom colour can be typed in as well. */
 export const ACCENTS: Array<{ name: string; hex: string | null }> = [
   { name: 'Hearth default', hex: null },
-  { name: 'Blue', hex: '#2f6fed' },
-  { name: 'Teal', hex: '#0f9d8a' },
-  { name: 'Green', hex: '#2e9e4f' },
-  { name: 'Yellow', hex: '#e0a100' },
-  { name: 'Red', hex: '#d93025' },
-  { name: 'Pink', hex: '#d6336c' },
-  { name: 'Purple', hex: '#7048e8' },
-  { name: 'Graphite', hex: '#607d8b' },
+  { name: 'Blue', hex: '#2f66e8' },
+  { name: 'Teal', hex: '#0fa08f' },
+  { name: 'Green', hex: '#22b03c' },
+  { name: 'Yellow', hex: '#ffbe00' },
+  { name: 'Orange', hex: '#f4600c' },
+  { name: 'Red', hex: '#e0352f' },
+  { name: 'Pink', hex: '#e0407f' },
+  { name: 'Purple', hex: '#7a35e8' },
+  { name: 'Graphite', hex: '#566b7e' },
 ];
 
 export const WALLPAPERS: Array<{ id: WallpaperChoice; label: string }> = [
@@ -80,10 +81,27 @@ function hslToHex(h: number, s: number, l: number): string {
 /** Hearth's own blue sits at this hue; an accent turns every blue by its distance from here. */
 const HEARTH_HUE = 199;
 
+/**
+ * A turned colour brought closer to the brightness the eye sees in the blue it replaces, so words stay readable on it: purple, blue and red get
+ * lighter, yellow and green a little darker. Not all of the way, which turns red to salmon and yellow to brown. Squares stand in for the exact sRGB curve, which every
+ * Hearth app can work out the same way.
+ */
+function asBright(hex: string, like: string): string {
+  const lin = (c: string): number[] => [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2);
+  const y = (v: number[]): number => 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
+  const v = lin(hex);
+  const have = y(v);
+  const want = y(lin(like));
+  if (have <= 0 || have >= 1) return hex;
+  const t = (0.6 * (want - have)) / (1 - have);
+  const out = have < want ? v.map((x) => x + (1 - x) * t) : v.map((x) => x * Math.cbrt(want / have));
+  return `#${out.map((x) => Math.round(Math.sqrt(clamp(x)) * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+
 function retint(hex: string, hue: number, saturation: number): string {
   const [h, s, l] = toHsl(hex);
   if (s < 0.06) return hex;
-  return hslToHex((((h + hue - HEARTH_HUE) % 360) + 360) % 360, clamp(s * saturation), l);
+  return asBright(hslToHex((((h + hue - HEARTH_HUE) % 360) + 360) % 360, clamp(s * saturation), l), hex);
 }
 
 /** The palette for a theme and an accent (null is Hearth blue), worked out the way the Android app does it. */
@@ -94,7 +112,7 @@ export function paletteFor(name: PaletteName, accent: string | null): Record<str
   if (Math.abs(h - HEARTH_HUE) < 3 && s > 0.4) return base;
   // Greens and yellows read far louder than blue at the same saturation, so they are calmed.
   const calm = h >= 50 && h <= 170 ? 0.7 : 1;
-  const sat = Math.min(1, Math.max(0.2, s / 0.55)) * calm;
+  const sat = Math.min(1.2, Math.max(0.2, s / 0.55)) * calm;
   const out = { ...base };
   for (const k of TINTED) out[k] = retint(base[k]!, h, sat);
   return out;

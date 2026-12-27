@@ -67,7 +67,7 @@ function AccentSheet({ onClose }: { onClose: () => void }) {
       <label className="field-label" htmlFor="accent-hex">Your own colour</label>
       <div className="hex-row">
         <span className="dot small" style={{ background: custom ?? 'transparent' }} aria-hidden="true" />
-        <input id="accent-hex" className="key-input" style={{ marginTop: 0 }} placeholder="#2f6fed" maxLength={7} autoComplete="off" autoCapitalize="off" spellCheck={false} value={hex} onChange={(e) => setHex(e.target.value)} />
+        <input id="accent-hex" className="key-input" style={{ marginTop: 0 }} placeholder="#2f66e8" maxLength={7} autoComplete="off" autoCapitalize="off" spellCheck={false} value={hex} onChange={(e) => setHex(e.target.value)} />
         <button type="button" className="btn tonal" disabled={!custom} onClick={() => { if (custom) { set({ accent: custom }); onClose(); } }}>Use</button>
       </div>
     </Sheet>
