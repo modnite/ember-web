@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0
 
 - The icon is the dark one everywhere, in light mode too, and the butterfly sits in the middle of it.
 - In the light theme the Hearth picture on the sign-in screen has a day sky, so it blends in.
