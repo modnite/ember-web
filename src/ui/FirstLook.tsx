@@ -7,7 +7,7 @@ export function FirstLook({ onDone }: { onDone: () => void }) {
   return (
     <div className="login-wrap">
       <main className="login">
-        <img className="logo" src="/icons/tile.svg" alt="" />
+        <img className="logo day" src="/icons/tile-day.svg" alt="" /><img className="logo night" src="/icons/tile.svg" alt="" />
         <h1>Make it yours</h1>
         <div className="login-card"><AppearanceRows /></div>
         <button type="button" className="btn block" onClick={onDone}>Continue</button>
