@@ -12,7 +12,7 @@ const colour = /<rect id="tile"[^>]*fill="([^"]+)"/.exec(svg)?.[1];
 if (!colour || !svg.includes('<g id="art"')) throw new Error('public/icon.svg needs #tile and #art');
 
 // Phones cut their own shape out of the last two, so their tile fills the square. art: size of the drawing;
-// a maskable icon must keep it inside the middle 80%.
+// a maskable icon must keep it inside the middle 80%, and sits a little lower because it is often cut round.
 const icons = [
   { name: 'favicon-32', size: 32, from: tiny },
   { name: 'icon-192', size: 192 },
@@ -25,7 +25,7 @@ const browser = await chromium.launch({ executablePath: process.env.HEARTH_CHROM
 const page = await browser.newPage();
 for (const { name, size, art, from = svg } of icons) {
   const drawn = art === undefined ? from : from
-    .replace(/<rect id="tile"[^>]*>/, `<rect width="256" height="256" fill="${colour}"/><g transform="translate(128 128) scale(${art}) translate(-128 -128)">`)
+    .replace(/<rect id="tile"[^>]*>/, `<rect width="256" height="256" fill="${colour}"/><g transform="translate(${128 + (name.startsWith('maskable') ? 2 : 0)} ${128 + (name.startsWith('maskable') ? 3 : 0)}) scale(${art}) translate(-128 -128)">`)
     .replace('</svg>', '</g></svg>');
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(`<style>body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${drawn}`);
