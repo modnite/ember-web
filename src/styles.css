@@ -807,6 +807,7 @@ button.cs-line:hover, label.cs-line:hover { background: #ffffff10; }
 .login-wrap { position: fixed; inset: 0; height: var(--vh, 100dvh); overflow-y: auto; -webkit-overflow-scrolling: touch; background: linear-gradient(var(--h-sky2), var(--h-sky3) 148px, var(--h-list-bg, var(--bg)) 148px) no-repeat; background-color: var(--bg); }
 .login { width: min(100%, 330px); margin: 0 auto; padding: calc(var(--safe-top) + 62px) 12px calc(var(--safe-bottom) + 24px); display: flex; flex-direction: column; align-items: stretch; gap: 13px; }
 .login .logo { width: 84px; height: 84px; margin: 0 auto; display: block; }
+:root[data-theme='dark'] .login .day, :root:not([data-theme='dark']) .login .night { display: none; }
 .login h1 { text-align: center; margin: 0; font-size: 20px; font-weight: 400; color: var(--h-section, var(--h-caption)); }
 .login .error-text { margin: 0; text-align: center; }
 .login-card { display: flex; flex-direction: column; gap: 10px; padding: 13px; border: 1px solid var(--h-line); border-radius: 12px; background: var(--h-input-fill); }

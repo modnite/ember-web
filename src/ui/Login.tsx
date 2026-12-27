@@ -51,7 +51,7 @@ export function Login() {
   return (
     <div className="login-wrap">
       <div className="login">
-        <img className="logo" src="/icons/tile.svg" alt="" />
+        <img className="logo day" src="/icons/tile-day.svg" alt="" /><img className="logo night" src="/icons/tile.svg" alt="" />
         <h1>{mode === 'in' ? 'Sign in' : 'Create an account'}</h1>
         <form className="login-card" onSubmit={submit} noValidate>
           {info?.name ? <span className="server-name">{info.name}</span> : null}
