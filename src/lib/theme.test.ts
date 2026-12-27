@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BIG_DOODLES, FILL_DOODLES } from './doodleShapes';
-import { accentName, doodleTile, doodleUnit, fillDoodle, layoutBig, onColor, paletteFor, paletteVars, parseHex, wallpaperCss, washColor } from './theme';
+import { ACCENTS, accentName, doodleTile, doodleUnit, fillDoodle, layoutBig, onColor, paletteFor, paletteVars, parseHex, wallpaperCss, washColor } from './theme';
 
 describe('colours', () => {
   it('reads hex colours the way a person types them', () => {
@@ -15,21 +15,41 @@ describe('colours', () => {
     expect(onColor('#2f6fed')).toBe('#ffffff');
   });
   it('names the presets and calls anything else custom', () => {
-    expect(accentName('#2f6fed')).toBe('Blue');
+    expect(accentName('#2f66e8')).toBe('Blue');
     expect(accentName('#123456')).toBe('Custom');
   });
 });
 
 describe('palettes', () => {
   it('is the Hearth palette when there is no accent, or the accent is Hearth blue', () => {
-    expect(paletteFor('light', null).Accent).toBe('#2f93c4');
-    expect(paletteFor('light', '#2f93c4').Accent).toBe('#2f93c4');
+    expect(paletteFor('light', null).Accent).toBe('#2f86b5');
+    expect(paletteFor('light', '#2f86b5').Accent).toBe('#2f86b5');
   });
   it('turns the blues with the accent but leaves presence and warnings alone', () => {
     const p = paletteFor('light', '#d93025');
-    expect(p.Accent).not.toBe('#2f93c4');
+    expect(p.Accent).not.toBe('#2f86b5');
     expect(p.SqOnline).toBe('#3fb53f');
     expect(p.Danger).toBe('#aa3333');
+  });
+  it('keeps words readable under every accent, close to how they read on Hearth blue', () => {
+    const ratio = (a: string, b: string): number => {
+      const y = (h: string): number => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+      const [hi, lo] = [y(a), y(b)].sort((p, q) => q - p) as [number, number];
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const poor: string[] = [];
+    for (const theme of ['light', 'dark', 'black'] as const) for (const a of ACCENTS) {
+      const p = paletteFor(theme, a.hex);
+      for (const [ink, under, least] of [['Caption', 'Sky2', 3], ['OutText', 'OutBottom', 3.5], ['Section', 'Surface', 4], ['TextSoft', 'Surface', 3.5], ['OnBar', 'BarBottom', 2.4]] as const) {
+        const r = ratio(p[ink]!, p[under]!);
+        if (r < least) poor.push(`${theme} ${a.name} ${ink} on ${under}: ${r.toFixed(2)}`);
+      }
+    }
+    expect(poor).toEqual([]);
+  });
+  it('works out the same colours as the Android and desktop apps', () => {
+    expect(paletteFor('light', '#7a35e8').Accent).toBe('#7d57c9');
+    expect(paletteFor('dark', '#ffbe00').Sky2).toBe('#776412');
   });
   it('gives pure black for OLED screens', () => {
     expect(paletteFor('black', null).Surface).toBe('#000000');

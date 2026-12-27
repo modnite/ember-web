@@ -67,7 +67,13 @@ const KEY = `${STORED}.prefs`;
 const DEFAULTS: Prefs = { theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, wallpaperPhoto: 0, compact: false, framedTiles: true, lowBatteryNotes: true, showText: true, enterSends: false, sounds: true, spellcheck: true, mirrorSelf: true, lessNoise: true, flipFront: 'auto', crashReports: true, says: true, sendHd: false, nudgeButton: true, readAloud: false, speechVoice: 'Sam', desktopAlerts: true, desktopChatWindows: true, messageSound: 'own', callSound: 'own', micId: '', camId: '', speakerId: '', background: 'off', backgroundColour: '#2f6f94', fitVideo: false, keepOnTop: false };
 
 /** The first wallpaper choices (doodles, gradient, dots, plain) become a flat colour with the doodles switched on or off. */
-function migrate(saved: Record<string, unknown>): Record<string, unknown> {
+const NEW_ACCENT: Record<string, string> = {
+  '#2f6fed': '#2f66e8', '#0f9d8a': '#0fa08f', '#2e9e4f': '#22b03c', '#e0a100': '#ffbe00', '#d93025': '#e0352f', '#d6336c': '#e0407f', '#7048e8': '#7a35e8', '#607d8b': '#566b7e',
+};
+
+function migrate(before: Record<string, unknown>): Record<string, unknown> {
+  // The accents changed with the new icon (Dec 27): a colour saved from the list before becomes its new version.
+  const saved = typeof before.accent === 'string' && NEW_ACCENT[before.accent] ? { ...before, accent: NEW_ACCENT[before.accent] } : before;
   const w = saved.wallpaper;
   if (w === 'doodle' || w === 'dots') return { ...saved, wallpaper: 'default', doodles: true };
   if (w === 'plain') return { ...saved, wallpaper: 'default', doodles: false };
