@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- Easier to read: the green "In a call" in the chat list, and the words and icons on the yellow, teal and green bars, which are dark now.
+
 ## 0.24.0
 
 - The icon is the dark one everywhere, in light mode too, and the butterfly sits in the middle of it.

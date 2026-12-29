@@ -42,7 +42,7 @@ const Row = memo(function Row({ room, meId, selected, typing, calling, preview, 
           {last ? <span className={`time${unread ? ' unread' : ''}`}>{listTime(last.createdAt)}</span> : null}
         </span>
         <span className="line2">
-          <span className="preview" style={typing ? { color: 'var(--h-typing)' } : calling ? { color: 'var(--h-online)' } : undefined}>
+          <span className="preview" style={typing ? { color: 'var(--h-typing)' } : calling ? { color: 'var(--h-green-text)' } : undefined}>
             {typing ? typing : calling ? 'In a call' : last ? <EmojiText text={`${mine ? 'You: ' : room.kind === 'group' && last.user ? `${last.user.displayName.split(' ')[0]}: ` : ''}${preview}`} /> : 'No messages yet'}
           </span>
           {unread ? <span className="badge" aria-label={`${room.unread} unread`}>{room.unread > 99 ? '99+' : room.unread}</span> : null}
