@@ -97,7 +97,7 @@ export function SignalPicker({ onSend }: { onSend: (file: File) => void }) {
   if (open) return <SignalPackView pack={open} onSend={onSend} onBack={() => setOpen(null)} />;
   return (
     <div className="mp-body">
-      <div className="mp-search"><Icon name="search" /><input type="search" inputMode="search" enterKeyHint="search" placeholder="Search packs" aria-label="Search Signal packs" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="mp-search"><input type="search" inputMode="search" enterKeyHint="search" placeholder="Search packs" aria-label="Search Signal packs" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {error ? <div className="mp-note" role="alert">{error}</div> : !packs ? <div className="mp-note">Loading the list of packs…</div> : found.length === 0 ? <div className="mp-note">Nothing found.</div> : (
         <div className="mp-grid signal-packs">
           {found.map((p) => <PackTile key={p.id} pack={p} onOpen={() => setOpen(p)} />)}

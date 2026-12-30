@@ -1,5 +1,12 @@
 # Changelog
 
+## Next
+
+- The emoji, GIF, sticker and attach drawers slide up and down, have rounded corners and dim the chat, as in the other apps. Pull one down to close it.
+- The nudge is no longer in the attach drawer too, unless you took its button out of the message box.
+- The menu beside the search box is the same as in the other apps.
+- The scrollbars are the slim blue ones of the desktop app.
+
 ## 0.25.0
 
 - A sticker or GIF you pick shows large first. Send sends it, Back returns to the list where you were.

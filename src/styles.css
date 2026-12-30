@@ -62,12 +62,14 @@ a { color: var(--h-link); }
 @media (pointer: coarse) { .bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
 /* Scrollbars look the same everywhere: thin, a rounded thumb in the theme's own colour, no track. Chromium and WebKit (the desktop app on Windows, Mac
    and Linux) take the pseudo elements; Firefox takes the standard properties. */
-::-webkit-scrollbar { width: 12px; height: 12px; }
+/* The desktop app's scrollbar: a slim round bar in the field colour, stronger under the pointer, and no track. */
+:root { --thumb: color-mix(in srgb, var(--h-field) 55%, transparent); }
+::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--outline-variant); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; min-height: 36px; min-width: 36px; }
-::-webkit-scrollbar-thumb:hover { background: var(--outline); background-clip: content-box; }
-::-webkit-scrollbar-thumb:active { background: var(--primary); background-clip: content-box; }
-@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--outline-variant) transparent; } }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; min-height: 28px; min-width: 28px; }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--h-field); background-clip: padding-box; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; } }
 .scroll { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 
 /* ------------------------------------------------------------------ shell */
@@ -366,12 +368,11 @@ svg.ico { width: 24px; height: 24px; fill: var(--on-surface-variant); flex: none
 .react-bar button svg { width: 26px; height: 26px; fill: var(--on-surface-variant); }
 .react-more { height: min(56vh, 420px); display: flex; flex-direction: column; }
 
-.media-panel { display: flex; flex-direction: column; height: min(44vh, 360px); min-height: 240px; border-top: 1px solid var(--h-line); margin: 0 -10px -9px; overflow: hidden; }
-.mp-tabs { display: flex; align-items: stretch; flex: none; border-bottom: 1px solid var(--outline-variant); }
-.mp-tabs button[role='tab'] { flex: 1; min-height: 44px; font-weight: 500; color: var(--on-surface-variant); border-bottom: 3px solid transparent; }
-.mp-tabs button[aria-selected='true'] { color: var(--primary); border-bottom-color: var(--primary); }
-.mp-close { width: 48px; display: grid; place-items: center; color: var(--on-surface-variant); }
-.mp-close svg { width: 24px; height: 24px; fill: currentColor; }
+/* Bold words, the picked one underlined in the accent, like the title of the attach drawer. */
+.mp-tabs { display: flex; gap: 18px; flex: none; padding: 0 calc(var(--safe-right) + 16px) 4px calc(var(--safe-left) + 16px); }
+.mp-tabs button[role='tab'] { padding: 2px 0; font-weight: 600; color: var(--h-section); border-bottom: 2px solid transparent; }
+.mp-tabs button[role='tab']:hover { border-bottom-color: color-mix(in srgb, var(--h-accent) 35%, transparent); }
+.mp-tabs button[aria-selected='true'], .mp-tabs button[role='tab'][aria-selected='true']:hover { border-bottom-color: var(--h-accent); }
 .mp-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mp-stage.looking > .mp-body { visibility: hidden; }
 .mp-look { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px; }
@@ -380,7 +381,6 @@ svg.ico { width: 24px; height: 24px; fill: var(--on-surface-variant); flex: none
 .mp-look-row { display: flex; justify-content: flex-end; gap: 8px; }
 .mp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mp-search { display: flex; align-items: center; gap: 8px; margin: 8px 12px 4px; padding: 0 14px; min-height: 34px; background: var(--h-input-fill); border: 1px solid var(--h-input-line); border-radius: 17px; flex: none; }
-.mp-search svg { width: 20px; height: 20px; fill: var(--on-surface-variant); flex: none; }
 .mp-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 16px; min-height: 38px; }
 .mp-cats, .mp-sources { display: flex; gap: 4px; overflow-x: auto; padding: 2px 10px 4px; flex: none; scrollbar-width: none; }
 .mp-cats button { flex: none; width: 40px; height: 36px; display: grid; place-items: center; border-radius: 10px; }
@@ -665,20 +665,28 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .pack-row b { display: block; font-weight: 600; }
 .pack-row small { display: block; color: var(--h-text-soft); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The drawer grows from above the message box, which stays in sight; the chat behind it stays still. */
-.media-panel { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0; height: min(48vh, 380px); background: linear-gradient(var(--h-composer-top), var(--h-composer-bottom)); box-shadow: 0 -6px 18px rgba(10, 50, 80, 0.16); animation: drawer 0.16s ease-out; }
-/* The attach drawer: the same drawer, as tall as what it offers. */
-.media-panel.attach-panel, .win-body .media-panel.attach-panel { height: auto; min-height: 0; padding: 12px calc(var(--safe-right) + 16px) 16px calc(var(--safe-left) + 16px); display: block; }
-.attach-panel .grab { display: block; width: 40px; height: 4px; margin: 0 auto 8px; border-radius: 2px; background: var(--h-switch-off); }
-.attach-panel > b { display: inline-block; margin-bottom: 14px; padding-bottom: 2px; font-weight: 600; color: var(--h-section); border-bottom: 2px solid var(--h-accent); }
+/* The drawer slides up from the message box, which stays in sight and lit; the chat behind it stays still and dims, as in the other apps. */
+.drawer-room { position: absolute; left: 0; right: 0; bottom: 100%; height: var(--vh, 100dvh); z-index: 20; overflow: hidden; }
+.win-body .drawer-room { height: 100cqh; }
+.drawer-dim { position: absolute; inset: 0; background: rgba(10, 30, 45, 0.45); opacity: 0; transition: opacity 0.2s ease-out; }
+.drawer-room:not(.up) { pointer-events: none; }
+:root[data-theme="dark"] .drawer-dim { background: rgba(0, 0, 0, 0.7); }
+.drawer-room.up .drawer-dim { opacity: 1; }
+.drawer { position: absolute; left: 0; right: 0; bottom: 0; height: min(48vh, 380px); display: flex; flex-direction: column; overflow: hidden; background: linear-gradient(var(--h-composer-top), var(--h-composer-bottom)); border: 1px solid var(--h-line); border-bottom: 0; border-radius: 22px 22px 0 0; transform: translateY(100%); transition: transform 0.2s ease-out; }
+.drawer-room.up .drawer { transform: none; }
+.win-body .drawer { height: min(380px, 60cqh); border-radius: 14px 14px 0 0; }
+.drawer.short, .win-body .drawer.short { height: auto; }
+.drawer-grab { flex: none; height: 22px; display: grid; place-items: center; cursor: grab; touch-action: none; }
+.drawer-grab i { width: 40px; height: 4px; border-radius: 2px; background: var(--h-switch-off); }
+.media-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.attach-panel { padding: 0 calc(var(--safe-right) + 16px) 16px calc(var(--safe-left) + 16px); }
+.attach-panel > b { display: inline-block; margin-bottom: 14px; padding: 2px 0; font-weight: 600; color: var(--h-section); border-bottom: 2px solid var(--h-accent); }
 .attach-ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .attach-ways button { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12.5px; line-height: 1.3; }
 .attach-ways span { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--h-chip-fill); color: var(--h-accent); }
 .attach-ways button:hover span { background: var(--h-sel-bottom); }
 .attach-ways svg { width: 26px; height: 26px; fill: currentColor; }
 @container (min-width: 440px) { .attach-ways { display: flex; } .attach-ways button { width: 88px; } }
-@keyframes drawer { from { transform: translateY(24px); opacity: 0; } }
-.win-body .media-panel { height: min(380px, 60cqh); }
 .win-body { container-type: size; }
 
 /* ------------------------------------------------------------------ pictures and videos before they are sent */

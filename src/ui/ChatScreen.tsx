@@ -11,7 +11,7 @@ import { usePrefs } from '../lib/prefs';
 import { openChats, useStore } from '../lib/store';
 import type { LinkPreview, Message, Room, User, RoomMediaItem } from '../lib/types';
 import { isMuted } from '../lib/mute';
-import { Avatar, Confirm, Icon, IconButton, MenuItem, NudgeIcon, Pop, Sheet } from './kit';
+import { Avatar, Confirm, Drawer, Icon, IconButton, MenuItem, NudgeIcon, Pop, Sheet } from './kit';
 import { ChatPins, ChatSearch, PinBar } from './ChatFinds';
 import { SharedMedia } from './SharedMedia';
 import { addFav } from '../lib/favourites';
@@ -319,12 +319,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   const [looking, setLooking] = useState<File[] | null>(null);
   const [recording, setRecording] = useState(false);
   const record = (): void => { stick.current = true; const off = store.sayVoiceNotesOff(roomId); if (!off || room?.kind === 'group') setRecording(true); };
-  useEffect(() => {
-    if (!attach) return;
-    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); setAttach(false); } };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [attach]);
+  const closeDrawer = useCallback(() => { setPanel(false); setAttach(false); }, []);
   const way = (label: string, icon: React.ReactNode, act: () => void): React.ReactNode => <button type="button" onClick={() => { setAttach(false); act(); }}><span>{icon}</span>{label}</button>;
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -757,21 +752,23 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
             </>
           )}
         </div>
-        {panel && !sealedBlocked ? (
-          <MediaPanel onEmoji={insertEmoji} onSticker={(x) => { setPanel(false); stick.current = true; sendSticker(roomId, x).catch((e: Error) => store.showToast(e.message)); }} onSend={(file) => { setPanel(false); stick.current = true; void sendFiles(roomId, [file]); }} onClose={() => { setPanel(false); input.current?.focus(); }} />
-        ) : null}
-        {attach && !sealedBlocked ? (
-          <div className="media-panel attach-panel" role="group" aria-label="Attach">
-            <i className="grab" /><b>Attach</b>
-            <div className="attach-ways">
-              {way('Photos and videos', <Icon name="photos" />, () => picker.current?.click())}
-              {!wide ? way('Take a photo or video', <Icon name="camera" />, () => camera.current?.click()) : null}
-              {way('File', <Icon name="file" />, () => docs.current?.click())}
-              {!voiceNotesOff(me) ? way('Voice note', <Icon name="mic" />, record) : null}
-              {way('Nudge', <NudgeIcon />, () => store.sendNudge(roomId))}
+        <Drawer open={(panel || attach) && !sealedBlocked} short={attach} onClose={closeDrawer}>
+          {attach ? (
+            <div className="attach-panel" role="group" aria-label="Attach">
+              <b>Attach</b>
+              <div className="attach-ways">
+                {way('Photos and videos', <Icon name="photos" />, () => picker.current?.click())}
+                {!wide ? way('Take a photo or video', <Icon name="camera" />, () => camera.current?.click()) : null}
+                {way('File', <Icon name="file" />, () => docs.current?.click())}
+                {!voiceNotesOff(me) ? way('Voice note', <Icon name="mic" />, record) : null}
+                {/* Only for who took it out of the message box: it is not in both. */}
+                {!nudgeButton ? way('Nudge', <NudgeIcon />, () => store.sendNudge(roomId)) : null}
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : (
+            <MediaPanel onEmoji={insertEmoji} onSticker={(x) => { setPanel(false); stick.current = true; sendSticker(roomId, x).catch((e: Error) => store.showToast(e.message)); }} onSend={(file) => { setPanel(false); stick.current = true; void sendFiles(roomId, [file]); }} />
+          )}
+        </Drawer>
         <input ref={picker} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
         <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => { keepCapture(e.target.files); addFiles(e.target.files); e.target.value = ''; }} />
         <input ref={docs} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />

@@ -216,6 +216,33 @@ test('photos go out as Standard (2048) or HD (up to 4096)', async ({ page }) => 
   await page.evaluate(() => localStorage.removeItem('ember.prefs'));
 });
 
+test('drawers: one at a time, no nudge in the attach drawer while the message box has it, shut by Escape, the dimmed chat and a pull', async ({ page }) => {
+  await openChat(page);
+  const drawer = page.locator('.drawer');
+  await page.getByRole('button', { name: 'Attach' }).click();
+  const attach = page.getByRole('group', { name: 'Attach' });
+  await expect(attach.getByRole('button', { name: 'File' })).toBeVisible();
+  await expect(attach.getByRole('button', { name: 'Nudge' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Nudge' })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await page.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click();
+  await expect(page.getByRole('tab', { name: 'GIFs' })).toBeVisible();
+  await page.getByRole('button', { name: 'Attach' }).click();
+  await expect(attach).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'GIFs' })).toHaveCount(0);
+  await page.locator('.drawer-dim').click({ position: { x: 20, y: 200 } });
+  await expect(drawer).toHaveCount(0);
+  await page.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click();
+  await page.waitForTimeout(300);
+  const grab = (await page.locator('.drawer-grab').boundingBox())!;
+  await page.mouse.move(grab.x + grab.width / 2, grab.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(grab.x + grab.width / 2, grab.y + 100, { steps: 4 });
+  await page.mouse.up();
+  await expect(drawer).toHaveCount(0);
+});
+
 test('nudge: the button sends one, and a nudge from someone else shakes the chat and says so', async ({ page, request }) => {
   await openChat(page);
   if (!(await page.getByRole('button', { name: 'Nudge' }).first().isVisible().catch(() => false))) {
