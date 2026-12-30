@@ -50,7 +50,7 @@ export function NotificationSettings({ installed, ios, onError }: { installed: b
   const canEnable = state === 'off' || state === 'blocked' || state === 'unregistered' || state === 'unavailable';
   return <>
     {state === 'on' ? <Toggle title="Message and call alerts" checked disabled={busy} onChange={() => void change(false)} /> :
-      <div className="setting"><span className="main">Message and call alerts</span><span className="value">{description}</span></div>}
+      <div className="setting"><span className="main">Message and call alerts<small>{description}</small></span></div>}
     {canEnable ? <button type="button" className="setting" disabled={busy} onClick={() => void change(true)}><span className="main">{busy ? 'Enabling notifications…' : state === 'unregistered' ? 'Reconnect notifications' : 'Enable notifications'}</span></button> : null}
     <button type="button" className="setting" onClick={() => setHelp(true)}><span className="main">Notification help</span></button>
     {state === 'on' ? <button type="button" className="setting" onClick={() => void api.pushTest().then((result) => onError(result.sent ? 'Sent. Check your notifications.' : result.error ?? 'Nothing was sent.')).catch((error: Error) => onError(error.message))}><span className="main">Send a test notification</span></button> : null}

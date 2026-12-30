@@ -61,8 +61,8 @@ export function SoundRows() {
   const label = (slot: SoundSlot, choice: 'own' | 'none' | 'file'): string => (choice === 'none' ? 'None' : choice === 'file' && names[slot] ? names[slot]! : SLOTS[slot].own);
   return (
     <>
-      <button type="button" className="setting" onClick={() => setOpen('message')}><span className="main">Message sound</span><span className="value">{label('message', message)}</span></button>
-      <button type="button" className="setting" onClick={() => setOpen('call')}><span className="main">Ringtone</span><span className="value">{label('call', call)}</span></button>
+      <button type="button" className="setting" onClick={() => setOpen('message')}><span className="main">Message sound<small>{label('message', message)}</small></span></button>
+      <button type="button" className="setting" onClick={() => setOpen('call')}><span className="main">Ringtone<small>{label('call', call)}</small></span></button>
       {open ? <SoundSheet slot={open} onClose={() => setOpen(null)} /> : null}
     </>
   );

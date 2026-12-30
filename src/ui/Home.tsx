@@ -29,7 +29,7 @@ export function HomeHead({ tab, onTab, onOpen, search }: { tab: Tab; onTab: (t: 
           <button type="button" className="caret" aria-label={`Status: ${STATUS_WORDS[me.status] ?? 'Available'}`} aria-haspopup="menu" onClick={(e) => setStatusMenu(under(e))}>
             <span className="me-name">{me.displayName}</span><span className="me-state">({STATUS_WORDS[me.status] ?? 'Available'})</span>
           </button>
-          <button type="button" className="caret me-says" onClick={() => setDialog('name')}><span>{me.statusMessage || 'Share a message'}</span></button>
+          <button type="button" className="caret me-says" onClick={() => setDialog('name')}><span>{me.statusMessage || 'Share a quick message'}</span></button>
         </div>
       </div>
       <div className="home-tools">

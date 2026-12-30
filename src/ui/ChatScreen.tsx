@@ -318,6 +318,14 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   const [files, setFiles] = useState<File[]>([]);
   const [looking, setLooking] = useState<File[] | null>(null);
   const [recording, setRecording] = useState(false);
+  const record = (): void => { stick.current = true; const off = store.sayVoiceNotesOff(roomId); if (!off || room?.kind === 'group') setRecording(true); };
+  useEffect(() => {
+    if (!attach) return;
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); setAttach(false); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [attach]);
+  const way = (label: string, icon: React.ReactNode, act: () => void): React.ReactNode => <button type="button" onClick={() => { setAttach(false); act(); }}><span>{icon}</span>{label}</button>;
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -643,7 +651,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
           <Icon name="video" /><span className="grow">Call in progress</span><b>Join</b>
         </button>
       ) : null}
-      <PinBar room={room} onShow={(id) => store.setJump({ roomId, id })} />
+      <div className="over-chat"><PinBar room={room} onShow={(id) => store.setJump({ roomId, id })} /></div>
 
       <div className="messages scroll" ref={scroller} onScroll={onScroll} onLoadCapture={() => { if (stick.current) toBottom(); }} role="log" aria-live="off" aria-label={`Messages with ${title}`}>
         {history[roomId] === 'loading' ? <div className="older">Loading…</div> : null}
@@ -706,7 +714,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
           ) : (
             <>
               <div className="field">
-                {!sealedBlocked ? <IconButton icon={panel ? 'keyboard' : 'emoji'} label={panel ? 'Keyboard' : 'Emoji, GIFs and stickers'} pressed={panel} onClick={() => { if (!panel) input.current?.blur(); setPanel(!panel); if (panel) input.current?.focus(); }} /> : null}
+                {!sealedBlocked ? <IconButton icon={panel ? 'keyboard' : 'emoji'} label={panel ? 'Keyboard' : 'Emoji, GIFs and stickers'} pressed={panel} onClick={() => { setAttach(false); if (!panel) input.current?.blur(); setPanel(!panel); if (panel) input.current?.focus(); }} /> : null}
                 <textarea
                   ref={input}
                   rows={1}
@@ -720,7 +728,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
                   enterKeyHint={enterSends ? 'send' : 'enter'}
                   onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); setMentionIdx(0); grow(e.target); if (e.target.value) store.typingNow(roomId); }}
                   onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                  onFocus={() => { stick.current = true; setPanel(false); window.setTimeout(() => toBottom(), 250); }}
+                  onFocus={() => { stick.current = true; setPanel(false); setAttach(false); window.setTimeout(() => toBottom(), 250); }}
                   onKeyDown={(e) => {
                     if (mentionOptions.length > 0) {
                       if (e.key === 'ArrowDown') { e.preventDefault(); setMentionIdx((i) => (i + 1) % mentionOptions.length); return; }
@@ -742,9 +750,9 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
                     if (formatted) { e.preventDefault(); if (!document.execCommand('insertText', false, formatted)) insertEmoji(formatted); }
                   }}
                 />
-                <button ref={clip} type="button" className="icon-btn" aria-label="Attach" title="Attach" aria-haspopup="menu" disabled={sealedBlocked} onClick={() => setAttach(true)}><Icon name="attach" className="tilt" /></button>
+                <button ref={clip} type="button" className="icon-btn" aria-label="Attach" title="Attach" aria-expanded={attach} disabled={sealedBlocked} onClick={() => { setPanel(false); setAttach(!attach); }}><Icon name="attach" className="tilt" /></button>
                 {nudgeButton && !canSend ? <button type="button" className="icon-btn nudge" aria-label="Nudge" title="Nudge" onClick={() => store.sendNudge(roomId)}><NudgeIcon /></button> : null}
-              {canSend || voiceNotesOff(me) ? <IconButton icon="send" label={editing ? 'Save' : 'Send'} className="send" onClick={() => { void submit().then(() => { const el = input.current; if (el) grow(el); }); }} /> : <IconButton icon="mic" label="Record a voice message" className="send" onClick={() => { stick.current = true; const off = store.sayVoiceNotesOff(roomId); if (!off || room.kind === 'group') setRecording(true); }} disabled={sealedBlocked} />}
+              {canSend || voiceNotesOff(me) ? <IconButton icon="send" label={editing ? 'Save' : 'Send'} className="send" onClick={() => { void submit().then(() => { const el = input.current; if (el) grow(el); }); }} /> : <IconButton icon="mic" label="Record a voice message" className="send" onClick={record} disabled={sealedBlocked} />}
               </div>
             </>
           )}
@@ -752,22 +760,23 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
         {panel && !sealedBlocked ? (
           <MediaPanel onEmoji={insertEmoji} onSticker={(x) => { setPanel(false); stick.current = true; sendSticker(roomId, x).catch((e: Error) => store.showToast(e.message)); }} onSend={(file) => { setPanel(false); stick.current = true; void sendFiles(roomId, [file]); }} onClose={() => { setPanel(false); input.current?.focus(); }} />
         ) : null}
+        {attach && !sealedBlocked ? (
+          <div className="media-panel attach-panel" role="group" aria-label="Attach">
+            <i className="grab" /><b>Attach</b>
+            <div className="attach-ways">
+              {way('Photos and videos', <Icon name="photos" />, () => picker.current?.click())}
+              {!wide ? way('Take a photo or video', <Icon name="camera" />, () => camera.current?.click()) : null}
+              {way('File', <Icon name="file" />, () => docs.current?.click())}
+              {!voiceNotesOff(me) ? way('Voice note', <Icon name="mic" />, record) : null}
+              {way('Nudge', <NudgeIcon />, () => store.sendNudge(roomId))}
+            </div>
+          </div>
+        ) : null}
         <input ref={picker} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
         <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={(e) => { keepCapture(e.target.files); addFiles(e.target.files); e.target.value = ''; }} />
         <input ref={docs} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       </div>
 
-      {attach ? (() => {
-        const r = clip.current?.getBoundingClientRect();
-        return (
-          <Pop x={r?.left ?? 20} y={(r?.top ?? 200) - 150} onClose={() => setAttach(false)}>
-            <MenuItem icon="photo" label="Photo or video" onClick={() => picker.current?.click()} />
-            {!wide ? <MenuItem icon="camera" label="Camera" onClick={() => camera.current?.click()} /> : null}
-            <MenuItem icon="file" label="File" onClick={() => docs.current?.click()} />
-            {!nudgeButton ? <MenuItem label="Nudge" onClick={() => store.sendNudge(roomId)}><NudgeIcon /></MenuItem> : null}
-          </Pop>
-        );
-      })() : null}
       {more ? (
         <Pop {...more} onClose={closeMore}>
           {!wide ? <><MenuItem label="Shared" onClick={() => setFinding('shared')} /><MenuItem label="Pins" onClick={() => setFinding('pins')} /><MenuItem label="Search" onClick={() => setFinding('search')} /></> : null}
@@ -780,14 +789,14 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
       {menu && chosen && !chosen.deletedAt ? (
         <Pop x={menu.x} y={menu.y} onClose={closeMenu}>
           <div className="react-bar">{quickReactions().slice(0, 6).map((e) => <button key={e} type="button" aria-label={`React ${e}`} onClick={() => void store.react(chosen, e)}><Emoji emoji={e} size={24} /></button>)}<button type="button" aria-label="More reactions" onClick={() => setMoreReact(chosen)}><Icon name="add" /></button></div>
-          <MenuItem icon="reply" label="Reply" onClick={() => { store.setReply(roomId, chosen); input.current?.focus(); }} />
-          {decrypted(chosen).text ? <MenuItem icon="copy" label="Copy" onClick={() => void navigator.clipboard?.writeText(decrypted(chosen).text).then(() => store.showToast('Copied')).catch(() => undefined)} /> : null}
-          {savable ? <MenuItem icon="photo" label="Save to favourites" onClick={() => void saveFavourite(chosen)} /> : null}
-          <MenuItem icon="forward" label="Forward" onClick={() => setFwd([chosen])} />
-          <MenuItem icon="pin" label={room.pinned?.some((p) => p.id === chosen.id) ? 'Unpin' : 'Pin'} onClick={() => void store.pin(chosen)} />
-          <MenuItem icon="check" label="Select" onClick={() => setPicked([chosen.id])} />
-          {mineMsg && !chosen.attachments.length ? <MenuItem icon="edit" label="Edit" onClick={() => { store.setEditing(chosen); setDraft(decrypted(chosen).text); window.setTimeout(() => { const el = input.current; if (el) { el.focus(); grow(el); } }, 50); }} /> : null}
-          {mineMsg ? <MenuItem icon="trash" label="Delete" danger onClick={() => setDel([chosen])} /> : null}
+          <MenuItem label="Reply" onClick={() => { store.setReply(roomId, chosen); input.current?.focus(); }} />
+          {decrypted(chosen).text ? <MenuItem label="Copy" onClick={() => void navigator.clipboard?.writeText(decrypted(chosen).text).then(() => store.showToast('Copied')).catch(() => undefined)} /> : null}
+          {savable ? <MenuItem label="Save to favourites" onClick={() => void saveFavourite(chosen)} /> : null}
+          <MenuItem label="Forward" onClick={() => setFwd([chosen])} />
+          <MenuItem label={room.pinned?.some((p) => p.id === chosen.id) ? 'Unpin' : 'Pin'} onClick={() => void store.pin(chosen)} />
+          <MenuItem label="Select" onClick={() => setPicked([chosen.id])} />
+          {mineMsg && !chosen.attachments.length ? <MenuItem label="Edit" onClick={() => { store.setEditing(chosen); setDraft(decrypted(chosen).text); window.setTimeout(() => { const el = input.current; if (el) { el.focus(); grow(el); } }, 50); }} /> : null}
+          {mineMsg ? <MenuItem label="Delete" danger onClick={() => setDel([chosen])} /> : null}
         </Pop>
       ) : null}
       {finding === 'pins' ? <ChatPins room={room} onShow={(id) => { setFinding(null); store.setJump({ roomId, id }); }} onClose={() => setFinding(null)} /> : null}
@@ -798,7 +807,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
         </Sheet>
       ) : null}
       {fwd ? <ForwardTo messages={fwd} onClose={() => { setFwd(null); setPicked([]); }} /> : null}
-      {del ? <Confirm title={del.length > 1 ? `Delete ${del.length} messages?` : 'Delete this message?'} text="They disappear for everyone in the chat." yes="Delete" danger onYes={() => { for (const d of del) void store.remove(d); setPicked([]); }} onClose={() => setDel(null)} /> : null}
+      {del ? <Confirm title={del.length > 1 ? `Delete ${del.length} messages?` : 'Delete this message?'} yes="Delete" danger onYes={() => { for (const d of del) void store.remove(d); setPicked([]); }} onClose={() => setDel(null)} /> : null}
       {looking ? <SendScreen first={looking} caption={draft} onClose={(words) => { setLooking(null); setDraft(words); }} onSend={(out, words, quality) => { setLooking(null); setDraft(''); stick.current = true; void sendFiles(roomId, out, words, quality); }} /> : null}
       {viewer ? <MediaViewer roomId={roomId} items={inViewer(viewer)} start={viewer} onClose={() => setViewer(null)} onShow={(id) => { setViewer(null); jump(id); }} /> : null}
       {info ? <RoomInfo room={room} onClose={() => setInfo(false)} onLeft={onClose} onShared={() => { setInfo(false); setFinding('shared'); }} /> : null}
@@ -835,7 +844,7 @@ function ForwardTo({ messages, onClose }: { messages: Message[]; onClose: () => 
     <Sheet title="Forward to" onClose={onClose}>
       {rooms.filter((r) => !r.archived).map((r) => (
         <button key={r.id} type="button" className="check-row" onClick={() => { void (async () => { for (const m of messages) await forward(m, r.id); })(); onClose(); }}>
-          <Avatar user={roomPeer(r, me!.id)} name={roomTitle(r, me!.id)} src={r.avatar} size={40} />
+          <Avatar user={roomPeer(r, me!.id)} name={roomTitle(r, me!.id)} src={r.kind === 'group' ? r.avatar : undefined} size={40} presence={roomPresence(r, me!.id)} />
           <span>{roomTitle(r, me!.id)}</span>
         </button>
       ))}

@@ -6,7 +6,7 @@ import type { LookupResult, User } from '../lib/types';
 import { presenceOf, type Presence } from '../lib/format';
 import { STORED } from '../lib/storedNames';
 import { HomeHead, type Tab } from './Home';
-import { Avatar, Confirm, Icon, MenuItem, Pop, Sheet } from './kit';
+import { Avatar, Confirm, Icon, MenuItem, Pop, SearchPill, Sheet } from './kit';
 
 const FOLDS = `${STORED}.contactFolds`;
 const SECTIONS: [Presence, string][] = [['online', 'Available'], ['busy', 'Busy'], ['away', 'Away'], ['offline', 'Offline']];
@@ -40,7 +40,7 @@ export function People({ onOpenChat, onTab }: { onOpenChat: (roomId: string) => 
 
   return (
     <>
-      <HomeHead tab="people" onTab={onTab} onOpen={onOpenChat} search={<div className="search"><input type="search" placeholder="Search contacts" aria-label="Search contacts" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" /></div>} />
+      <HomeHead tab="people" onTab={onTab} onOpen={onOpenChat} search={<SearchPill hint="Search contacts" value={q} onChange={setQ} />} />
       <div className="scroll page" style={{ paddingBottom: 12 }}>
         {SECTIONS.map(([p, label]) => {
           const list = known.filter((u) => presenceOf(u) === p);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { clock, dayLabel, messagePreview } from '../lib/format';
 import { oneLine } from '../lib/formatting';
@@ -6,7 +6,7 @@ import { searchMessages, snippet, type Hit } from '../lib/search';
 import { useStore } from '../lib/store';
 import type { Message, Room } from '../lib/types';
 import { EmojiText } from './EmojiText';
-import { IconButton, Sheet } from './kit';
+import { IconButton, SearchPill, Sheet } from './kit';
 
 const wordsOf = (m: Message): string => {
   const d = useStore.getState().text(m);
@@ -25,9 +25,9 @@ export function PinBar({ room, onShow }: { room: Room; onShow: (id: string) => v
     api.closePin(room.id, pin.id).catch((e: Error) => { put(was); st.showToast(e.message); });
   };
   return (
-    <div className="pin-bar">
+    <div className="notice pin">
       <button type="button" className="grow" onClick={() => onShow(pin.id)}><span aria-hidden="true">📌</span> <EmojiText text={wordsOf(pin)} /></button>
-      <button type="button" className="link" onClick={() => onShow(pin.id)}>Show</button>
+      <button type="button" className="go" onClick={() => onShow(pin.id)}>Show</button>
       <IconButton icon="close" label="Close pinned message" onClick={close} />
     </div>
   );
@@ -68,8 +68,6 @@ export function ChatPins({ room, onShow, onClose }: { room: Room; onShow: (id: s
 export function ChatSearch({ room, onJump, onClose }: { room: Room; onJump: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<Hit[] | null>(null);
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => { field.current?.focus(); }, []);
   useEffect(() => {
     if (q.trim().length < 2) { setHits(null); return; }
     let dead = false;
@@ -82,7 +80,7 @@ export function ChatSearch({ room, onJump, onClose }: { room: Room; onJump: (id:
   return (
     <div className="chat-search" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
       <div className="chat-search-bar">
-        <input ref={field} className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search in this chat" aria-label="Search in this chat" />
+        <SearchPill hint="Search this chat" value={q} onChange={setQ} focus />
         <IconButton icon="close" label="Close search" onClick={onClose} />
       </div>
       {hits ? (

@@ -15,7 +15,7 @@ const THEMES: Array<[Prefs['theme'], string]> = [
 function Row({ title, sub, onClick }: { title: string; sub: string; onClick: () => void }) {
   return (
     <button type="button" className="setting" onClick={onClick}>
-      <span className="main">{title}</span><span className="value">{sub}</span>
+      <span className="main">{title}<small>{sub}</small></span>
     </button>
   );
 }
@@ -64,10 +64,10 @@ function AccentSheet({ onClose }: { onClose: () => void }) {
           );
         })}
       </div>
-      <label className="field-label" htmlFor="accent-hex">Your own colour</label>
+      <label className="field-label" htmlFor="accent-hex">Your colour</label>
       <div className="hex-row">
         <span className="dot small" style={{ background: custom ?? 'transparent' }} aria-hidden="true" />
-        <input id="accent-hex" className="key-input" style={{ marginTop: 0 }} placeholder="#2f66e8" maxLength={7} autoComplete="off" autoCapitalize="off" spellCheck={false} value={hex} onChange={(e) => setHex(e.target.value)} />
+        <input id="accent-hex" className="input" placeholder="#2f66e8" maxLength={7} autoComplete="off" autoCapitalize="off" spellCheck={false} value={hex} onChange={(e) => setHex(e.target.value)} />
         <button type="button" className="btn tonal" disabled={!custom} onClick={() => { if (custom) { set({ accent: custom }); onClose(); } }}>Use</button>
       </div>
     </Sheet>

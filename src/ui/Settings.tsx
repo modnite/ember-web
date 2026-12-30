@@ -25,7 +25,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 function Action({ title, sub, onClick, danger }: { title: string; sub?: string; onClick: () => void; danger?: boolean }) {
   return (
     <button type="button" className="setting" onClick={onClick} style={danger ? { color: 'var(--error)' } : undefined}>
-      <span className="main">{title}</span>{sub ? <span className="value">{sub}</span> : null}
+      <span className="main">{title}{sub ? <small>{sub}</small> : null}</span>
     </button>
   );
 }
@@ -49,7 +49,7 @@ export function Settings({ onTab, onOpen }: { onTab: (t: Tab) => void; onOpen: (
       <HomeHead tab="settings" onTab={onTab} onOpen={onOpen} />
       <div className="scroll page" style={{ paddingBottom: 24 }}>
         <div className="profile">
-          <button type="button" aria-label="Change your picture" onClick={() => picker.current?.click()}><Avatar user={me} size={72} /></button>
+          <button type="button" aria-label="Change your picture" onClick={() => picker.current?.click()}><Avatar user={me} size={72} dot /></button>
           <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void setAvatar(f).catch((er: Error) => showToast(er.message)); e.target.value = ''; }} />
           <div style={{ minWidth: 0 }}>
             <h2>{me?.displayName}</h2>
@@ -85,9 +85,7 @@ export function Settings({ onTab, onOpen }: { onTab: (t: Tab) => void; onOpen: (
           <Toggle title="Read messages aloud" checked={prefs.readAloud} onChange={(v) => set('readAloud', v)} />
           {prefs.readAloud ? (
             <div className="setting">
-              <span style={{ flex: 1 }}>
-                Reading voice
-              </span>
+              <span className="main">Reading voice</span>
               {(['Sam', 'Mary', 'Mike'] as const).map((voice) => (
                 <button
                   key={voice}
@@ -113,8 +111,7 @@ export function Settings({ onTab, onOpen }: { onTab: (t: Tab) => void; onOpen: (
 
         <Group title="Account and security">
           <div className="setting">
-            
-            <span className="main">End-to-end encryption</span><span className="value">{e2ee.status === 'ready' ? 'On' : e2ee.status === 'waiting' ? 'Waiting for approval' : ''}</span>
+            <span className="main">End-to-end encryption<small>{e2ee.status === 'ready' ? 'On' : e2ee.status === 'waiting' ? 'Waiting for approval' : 'Off'}</small></span>
             {e2ee.status !== 'ready' ? <button className="btn tonal" disabled={e2ee.busy} onClick={() => void setupE2ee(e2ee.status !== 'waiting')}>{e2ee.status === 'waiting' ? 'Check' : 'Set up'}</button> : null}
           </div>
           {info?.features?.twoStep !== false ? <Action title="Two-step sign-in" onClick={() => setDialog('twostep')} /> : null}
@@ -261,7 +258,6 @@ function TwoStepDialog({ onClose }: { onClose: () => void }) {
         </>
       ) : (
         <>
-          <p>Ask for a code from an authenticator app each time you sign in.</p>
           <button className="btn" disabled={busy} onClick={() => void run(async () => setSetup(await api.twoStepSetup()))}>Set up</button>
         </>
       )}

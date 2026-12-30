@@ -5,7 +5,7 @@ import type { User } from '../lib/types';
 
 const PATHS = {
   star: 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
-  back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
+  back: 'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
   send: 'M2.01 21L23 12 2.01 3 2 10l15 2-15 2z',
   attach: 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z',
   camera: 'M9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8.2c-1.77 0-3.2 1.43-3.2 3.2s1.43 3.2 3.2 3.2 3.2-1.43 3.2-3.2-1.43-3.2-3.2-3.2z',
@@ -18,6 +18,7 @@ const PATHS = {
   video: 'M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z',
   videoOff: 'M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z',
   more: 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+  hide: 'M3 3H9V9H3ZM15 3H21V9H15ZM9 9H15V15H9ZM3 15H9V21H3ZM15 15H21V21H15Z',
   search: 'M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
   close: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
   check: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
@@ -55,6 +56,7 @@ const PATHS = {
   fullscreenExit: 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
   keyboard: 'M19,10H17V8H19M19,13H17V11H19M16,10H14V8H16M16,13H14V11H16M16,17H8V15H16M7,10H5V8H7M7,13H5V11H7M8,11H10V13H8M8,8H10V10H8M11,11H13V13H11M11,8H13V10H11M20,5H4C2.89,5 2,5.89 2,7V17A2,2 0 0,0 4,19H20A2,2 0 0,0 22,17V7C22,5.89 21.1,5 20,5Z',
   emoji: 'M12,2C6.47,2 2,6.47 2,12C2,17.53 6.47,22 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20M15.5,8A1.5,1.5 0 0,1 17,9.5A1.5,1.5 0 0,1 15.5,11A1.5,1.5 0 0,1 14,9.5A1.5,1.5 0 0,1 15.5,8M8.5,8A1.5,1.5 0 0,1 10,9.5A1.5,1.5 0 0,1 8.5,11A1.5,1.5 0 0,1 7,9.5A1.5,1.5 0 0,1 8.5,8M12,17.5C14.33,17.5 16.31,16.04 17.11,14H15.44C14.74,15.19 13.47,16 12,16C10.53,16 9.26,15.19 8.56,14H6.89C7.69,16.04 9.67,17.5 12,17.5Z',
+  photos: 'M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4l2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z',
   photo: 'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',
   wave: 'M23 17c0 3.31-2.69 6-6 6v-1.5c2.48 0 4.5-2.02 4.5-4.5H23zM1 7c0-3.31 2.69-6 6-6v1.5C4.52 2.5 2.5 4.52 2.5 7H1zm7.01-2.68-4.6 4.6c-3.22 3.22-3.22 8.45 0 11.67s8.45 3.22 11.67 0l7.07-7.07c.49-.49.49-1.28 0-1.77a1.25 1.25 0 0 0-1.77 0l-4.42 4.42-.71-.71 6.54-6.54c.49-.49.49-1.28 0-1.77s-1.28-.49-1.77 0l-5.83 5.83-.71-.71 6.89-6.89c.49-.49.49-1.28 0-1.77s-1.28-.49-1.77 0l-6.89 6.89-.69-.7 5.48-5.48c.49-.49.49-1.28 0-1.77s-1.28-.49-1.77 0l-7.62 7.62a4.003 4.003 0 0 1-.33 5.28l-.71-.71a3 3 0 0 0 0-4.24l-.35-.35 4.07-4.07c.49-.49.49-1.28 0-1.77a1.27 1.27 0 0 0-1.78.01z',
   music: 'M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z',
@@ -128,12 +130,13 @@ export function Pop({ x, y, onClose, children }: { x: number; y: number; onClose
   );
 }
 
-export function MenuItem({ icon, label, onClick, danger, children }: { icon?: IconName; label: string; onClick: () => void; danger?: boolean; children?: ReactNode }) {
-  return <button type="button" role="menuitem" className={`menu-item${danger ? ' danger' : ''}`} onClick={onClick}>{children ?? (icon ? <Icon name={icon} /> : null)}{label}</button>;
+/** Words only, as in the other apps; `children` goes in front (a presence square). `checked` is the choice in force. */
+export function MenuItem({ label, onClick, danger, checked, children }: { label: string; onClick: () => void; danger?: boolean; checked?: boolean; children?: ReactNode }) {
+  return <button type="button" role="menuitem" className={`menu-item${danger ? ' danger' : ''}${checked ? ' checked' : ''}`} onClick={onClick}>{children}{label}</button>;
 }
 
 /** A bottom sheet on phones, a centred dialog when asked. Closes on the scrim, on Escape and on the Android back gesture. */
-export function Sheet({ title, onClose, children, actions, center = false }: { title?: string; onClose: () => void; children: ReactNode; actions?: ReactNode; center?: boolean }) {
+export function Sheet({ title, label = title, onClose, children, actions, center = false }: { title?: string; label?: string; onClose: () => void; children: ReactNode; actions?: ReactNode; center?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -150,7 +153,7 @@ export function Sheet({ title, onClose, children, actions, center = false }: { t
   // Drawn at the top of the page, so a sheet opened from a chat window covers the page and not only that window.
   return createPortal(
     <div className={`scrim${center ? ' center' : ''}`} onClick={onClose}>
-      <div ref={ref} className={`sheet${center ? ' dialog' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} className={`sheet${center ? ' dialog' : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         {center ? null : <div className="grab" />}
         {title ? <h2>{title}</h2> : null}
         <div className="body" style={center ? undefined : { padding: title ? undefined : 0 }}>{children}</div>
@@ -175,5 +178,17 @@ export function Toggle({ title, checked, onChange, disabled }: { title: string; 
       <span className="main">{title}</span>
       <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={title} />
     </label>
+  );
+}
+
+/** The one search field: a white pill, with a small cross once something is typed. */
+export function SearchPill({ hint, label = hint, value, onChange, focus = false }: { hint: string; label?: string; value: string; onChange: (v: string) => void; focus?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (focus) ref.current?.focus(); }, [focus]);
+  return (
+    <div className="search">
+      <input ref={ref} type="search" placeholder={hint} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} enterKeyHint="search" autoComplete="off" />
+      {value ? <button type="button" aria-label="Clear" onClick={() => { onChange(''); ref.current?.focus(); }}><Icon name="close" /></button> : null}
+    </div>
   );
 }

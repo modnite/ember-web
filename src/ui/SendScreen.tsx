@@ -124,7 +124,7 @@ export function SendScreen({ first, caption, onSend, onClose }: { first: File[];
               {button('M6 2v16h16M2 6h16v16', 'Crop', () => setTool('crop'))}
               {button('M4 20l1-4L16 5l3 3L8 19z', 'Draw', () => setTool('draw'))}
               {button('M5 7V5h14v2M12 5v14M9 19h6', 'Text', () => setTool('words'))}
-              {button('M4 4h5v5H4zM15 4h5v5h-5zM9.5 9.5h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z', 'Hide', () => setTool('hide'))}
+              {button('hide', 'Hide', () => setTool('hide'))}
             </> : null}
             {item.video ? button(item.muted ? 'M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6' : 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 010 7M19 6a9 9 0 010 12', item.muted ? 'Sound off' : 'Sound on', () => change(item.id, { muted: !item.muted }), { on: item.muted }) : null}
           </div>
