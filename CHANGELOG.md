@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.25.0
 
 - A sticker or GIF you pick shows large first. Send sends it, Back returns to the list where you were.
 - The green "In a call" in the chat list is easier to read.
