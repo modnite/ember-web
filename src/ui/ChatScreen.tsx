@@ -384,6 +384,20 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   }, [noticeKey, toBottom]);
   useEffect(() => { lastCount.current = 0; setBelow(false); setAway(false); }, [roomId]);
 
+  // A link preview arrives after its message and makes the chat taller: stay at the newest message.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let tall = el.scrollHeight;
+    const seen = new MutationObserver(() => {
+      if (el.scrollHeight === tall) return;
+      tall = el.scrollHeight;
+      if (stick.current) toBottom();
+    });
+    seen.observe(el, { childList: true, subtree: true });
+    return () => seen.disconnect();
+  }, [roomId, toBottom]);
+
   // When the keyboard opens the list shrinks: keep the newest message in view.
   useEffect(() => {
     const vv = window.visualViewport;
