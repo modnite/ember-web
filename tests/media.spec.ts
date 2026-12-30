@@ -50,18 +50,34 @@ test('stickers and GIFs: add, keep, send, and show without a bubble', async ({ p
   await panel(page).getByRole('tab', { name: 'Stickers' }).click();
   await panel(page).getByRole('tab', { name: 'Favourites' }).click();
   await panel(page).locator('input[type=file]').setInputFiles('tests/fixtures/face.png');
-  const tile = panel(page).getByRole('button', { name: 'Send this sticker' }).first();
+  const tile = panel(page).getByRole('button', { name: 'Sticker', exact: true }).first();
   await expect(tile).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-panel-stickers.png` });
+  // A click shows it large and sends nothing. Back leads to the same shelf, Send sends it.
+  let sent = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/rooms\/[^/]+\/stickers$/.test(r.url())) sent += 1; });
   await tile.click();
+  const look = panel(page).getByRole('group', { name: 'Preview' });
+  await expect.poll(() => look.locator('img').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await page.screenshot({ path: `test-results/${info.project.name}-look-sticker.png` });
+  await look.getByRole('button', { name: 'Back' }).click();
+  await expect(look).toBeHidden();
+  expect(sent).toBe(0);
+  await tile.click();
+  await look.getByRole('button', { name: 'Send' }).click();
+  await expect(panel(page)).toBeHidden();
   await expect(page.locator('.bubble.sticker').last()).toBeVisible();
+  expect(sent).toBe(1);
 
   await toggle(page).click();
   await panel(page).getByRole('tab', { name: 'GIFs' }).click();
   await panel(page).locator('input[type=file]').setInputFiles('tests/fixtures/spin.gif');
-  await expect(panel(page).getByRole('button', { name: 'Send this GIF' }).first()).toBeVisible();
+  await expect(panel(page).getByRole('button', { name: 'GIF', exact: true }).first()).toBeVisible();
   await page.screenshot({ path: `test-results/${info.project.name}-panel-gifs.png` });
-  await panel(page).getByRole('button', { name: 'Send this GIF' }).first().click();
+  await panel(page).getByRole('button', { name: 'GIF', exact: true }).first().click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `test-results/${info.project.name}-look-gif.png` });
+  await look.getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('img[alt^="gif-"]').last()).toBeVisible();
 
   // The sticker can be saved again from the chat.
@@ -78,6 +94,29 @@ test('GIF search goes through the server and says whose search it is', async ({ 
   await toggle(page).click();
   await panel(page).getByRole('tab', { name: 'GIFs' }).click();
   await expect(panel(page).getByPlaceholder('Search KLIPY')).toBeVisible();
+});
+
+test('a GIF from the search shows large, and the one that was shown is sent', async ({ page }) => {
+  const picture = (name: string) => ({ url: `/${name}.gif`, width: 120, height: 90 });
+  await page.route('**/api/gifs/status*', (r) => r.fulfill({ json: { enabled: true, provider: 'klipy', placeholder: 'Search KLIPY' } }));
+  await page.route('**/api/gifs/trending*', (r) => r.fulfill({ json: { items: [{ id: 'look1', title: 'spin', preview: picture('small'), full: { ...picture('full'), mime: 'image/gif' } }], page: 1, hasNext: false } }));
+  let fetched = 0;
+  await page.route(/\/(small|full)\.gif$/, (r) => { if (r.request().url().includes('full')) fetched += 1; return r.fulfill({ path: 'tests/fixtures/spin.gif', contentType: 'image/gif' }); });
+  await openChat(page);
+  await toggle(page).click();
+  await panel(page).getByRole('tab', { name: 'GIFs' }).click();
+  await panel(page).getByRole('button', { name: 'spin' }).click();
+  const look = panel(page).getByRole('group', { name: 'Preview' });
+  await expect(look.locator('img')).toHaveAttribute('src', /^blob:/);
+  await page.keyboard.press('Escape');
+  await expect(look).toBeHidden();
+  await expect(panel(page)).toBeVisible();
+  await panel(page).getByRole('button', { name: 'spin' }).click();
+  await expect(look.locator('img')).toHaveAttribute('src', /^blob:/);
+  await look.getByRole('button', { name: 'Send' }).click();
+  await expect(panel(page)).toBeHidden();
+  await expect(page.locator('img[alt="gif-look1.gif"]').last()).toBeVisible();
+  expect(fetched).toBe(2);
 });
 
 test('more reactions from the emoji grid', async ({ page }) => {
@@ -306,6 +345,7 @@ test('Signal sticker packs: search, open a pack, send a sticker', async ({ page 
   await page.screenshot({ path: `test-results/${info.project.name}-signal-pack.png` });
   const before = await page.locator('img[alt^="sticker-signal-"]').count();
   await tile.dispatchEvent('click');
+  await panel(page).getByRole('group', { name: 'Preview' }).getByRole('button', { name: 'Send' }).click();
   await expect(page.locator('img[alt^="sticker-signal-"]')).toHaveCount(before + 1, { timeout: 30_000 });
   await expect.poll(() => page.locator('img[alt^="sticker-signal-"]').last().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
 });

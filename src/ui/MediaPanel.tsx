@@ -6,6 +6,7 @@ import type { Sticker } from '../lib/stickers';
 import { useStore } from '../lib/store';
 import { Emoji } from './EmojiText';
 import { Icon } from './kit';
+import { PickPreview, type Pick } from './PickPreview';
 import { StickerPicker } from './StickerPicker';
 
 type Tab = 'emoji' | 'gif' | 'sticker';
@@ -53,7 +54,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
 }
 
 /** GIFs: the ones you keep, or a search through the server. */
-function GifTab({ onSend }: { onSend: (file: File) => void }) {
+function GifTab({ onPick }: { onPick: (p: Pick) => void }) {
   const showToast = useStore((s) => s.showToast);
   const [status, setStatus] = useState<GifStatus | null>(null);
   const [kept, setKept] = useState(false);
@@ -63,7 +64,6 @@ function GifTab({ onSend }: { onSend: (file: File) => void }) {
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [favs, setFavs] = useState<Fav[]>([]);
-  const [busy, setBusy] = useState(false);
   const [broken, setBroken] = useState<Set<string>>(new Set());
   const pick = useRef<HTMLInputElement>(null);
   const reload = useCallback(() => { void listFavs('gif').then(setFavs); }, []);
@@ -91,7 +91,6 @@ function GifTab({ onSend }: { onSend: (file: File) => void }) {
     if (!(await isGif(file))) { showToast('That is not a GIF.'); return; }
     await addFav('gif', file).then(reload, (e: Error) => showToast(e.message));
   }
-  const send = (item: GifItem): void => { setBusy(true); download(item).then(onSend).catch((e: Error) => showToast(e.message)).finally(() => setBusy(false)); };
 
   return (
     <div className="mp-body">
@@ -103,14 +102,14 @@ function GifTab({ onSend }: { onSend: (file: File) => void }) {
         <div className="mp-grid gifs" aria-label="Your GIFs">
           <button type="button" className="mp-add" aria-label="Add a GIF" onClick={() => pick.current?.click()}><Icon name="add" /></button>
           <input ref={pick} type="file" accept="image/gif" hidden onChange={(e) => { void add(e.target.files?.[0]); e.target.value = ''; }} />
-          {favs.map((f) => <FavTile key={f.id} fav={f} onSend={() => onSend(favFile(f))} onRemove={() => { void removeFav('gif', f.id).then(reload); }} />)}
+          {favs.map((f) => <FavTile key={f.id} fav={f} onPick={() => onPick({ file: favFile(f) })} onRemove={() => { void removeFav('gif', f.id).then(reload); }} />)}
         </div>
       ) : (
         <div className="mp-grid gifs" aria-busy={loading} onScroll={(e) => { const el = e.currentTarget; if (next && !loading && el.scrollHeight - el.scrollTop - el.clientHeight < 400) ask(q, next); }}>
           {note ? <div className="mp-note" role="status">{note}</div> : null}
           {loading && !items.length ? <div className="mp-note">Searching…</div> : null}
           {items.filter((it) => !broken.has(it.id)).map((it) => (
-            <button key={it.id} type="button" className="mp-tile" title={it.title} aria-label={it.title || 'GIF'} disabled={busy} onClick={() => send(it)}>
+            <button key={it.id} type="button" className="mp-tile" title={it.title} aria-label={it.title || 'GIF'} onClick={() => onPick({ src: it.preview.url, file: download(it) })}>
               <img src={it.preview.url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setBroken((b) => new Set(b).add(it.id))} />
             </button>
           ))}
@@ -120,7 +119,7 @@ function GifTab({ onSend }: { onSend: (file: File) => void }) {
   );
 }
 
-function FavTile({ fav, onSend, onRemove }: { fav: Fav; onSend: () => void; onRemove: () => void }) {
+function FavTile({ fav, onPick, onRemove }: { fav: Fav; onPick: () => void; onRemove: () => void }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const u = URL.createObjectURL(fav.blob);
@@ -129,22 +128,27 @@ function FavTile({ fav, onSend, onRemove }: { fav: Fav; onSend: () => void; onRe
   }, [fav.blob]);
   return (
     <div className="mp-fav">
-      <button type="button" className="mp-tile" aria-label="Send this GIF" onClick={onSend}>{url ? <img src={url} alt="" decoding="async" draggable={false} /> : null}</button>
+      <button type="button" className="mp-tile" aria-label="GIF" onClick={onPick}>{url ? <img src={url} alt="" decoding="async" draggable={false} /> : null}</button>
       <button type="button" className="mp-x" aria-label="Remove from favourites" onClick={onRemove}><Icon name="close" /></button>
     </div>
   );
 }
 
-/** Emoji, GIFs and stickers under the message box. Emoji go into the message; a GIF or sticker is sent at once. */
+/** Emoji, GIFs and stickers under the message box. Emoji go into the message; a GIF or sticker shows large first, and Send there sends it. */
 export function MediaPanel({ onEmoji, onSend, onSticker, onClose }: { onEmoji: (e: string) => void; onSend: (file: File) => void; onSticker: (s: Sticker) => void; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('emoji');
+  const [pick, setPick] = useState<Pick | null>(null);
   return (
     <div className="media-panel" role="region" aria-label="Emoji, GIFs and stickers">
       <div className="mp-tabs" role="tablist">
-        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setPick(null); setTab(id); }}>{label}</button>)}
         <button type="button" className="mp-close" aria-label="Close" onClick={onClose}><Icon name="down" /></button>
       </div>
-      {tab === 'emoji' ? <EmojiPicker onPick={onEmoji} /> : tab === 'gif' ? <GifTab onSend={onSend} /> : <StickerPicker onSticker={onSticker} onSend={onSend} />}
+      {/* The grid stays behind the preview, so Back returns to the same search and place. */}
+      <div className={pick ? 'mp-stage looking' : 'mp-stage'}>
+        {tab === 'emoji' ? <EmojiPicker onPick={onEmoji} /> : tab === 'gif' ? <GifTab onPick={setPick} /> : <StickerPicker onPick={setPick} />}
+        {pick ? <PickPreview pick={pick} onBack={() => setPick(null)} onSend={onSend} onSticker={onSticker} /> : null}
+      </div>
     </div>
   );
 }

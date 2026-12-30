@@ -2,6 +2,7 @@
 
 ## Next
 
+- A sticker or GIF you pick shows large first. Send sends it, Back returns to the list where you were.
 - The green "In a call" in the chat list is easier to read.
 - A tidy-up so every screen matches the Android, Windows and Linux apps: chat and group details, menus, search fields, check boxes, notice strips, settings rows and the sign-in screen.
 - The paperclip opens a drawer above the message box instead of a small menu.
