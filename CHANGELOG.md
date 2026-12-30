@@ -2,7 +2,7 @@
 
 ## Next
 
-- Easier to read: the green "In a call" in the chat list, and the words and icons on the yellow, teal and green bars, which are dark now.
+- The green "In a call" in the chat list is easier to read.
 
 ## 0.24.0
 
