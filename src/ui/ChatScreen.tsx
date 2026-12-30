@@ -774,7 +774,6 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
                 {way('Photos and videos', <Icon name="photos" />, () => picker.current?.click())}
                 {!wide ? way('Take a photo or video', <Icon name="camera" />, () => camera.current?.click()) : null}
                 {way('File', <Icon name="file" />, () => docs.current?.click())}
-                {!voiceNotesOff(me) ? way('Voice note', <Icon name="mic" />, record) : null}
                 {/* Only for who took it out of the message box: it is not in both. */}
                 {!nudgeButton ? way('Nudge', <NudgeIcon />, () => store.sendNudge(roomId)) : null}
               </div>
