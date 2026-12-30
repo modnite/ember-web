@@ -18,8 +18,15 @@ import { HomeHead, type Tab } from './Home';
 
 declare const __APP_VERSION__: string;
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section><div className="group-title">{title}</div>{children}</section>;
+/** Scrolls to a part of the settings, once the page is there. */
+export function showSettings(part: 'appearance' | 'about', tries = 30): void {
+  const at = document.getElementById(`settings-${part}`);
+  if (at) at.scrollIntoView({ block: 'start' });
+  else if (tries > 0) window.requestAnimationFrame(() => showSettings(part, tries - 1));
+}
+
+function Group({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
+  return <section id={id}><div className="group-title">{title}</div>{children}</section>;
 }
 
 function Action({ title, sub, onClick, danger }: { title: string; sub?: string; onClick: () => void; danger?: boolean }) {
@@ -73,7 +80,7 @@ export function Settings({ onTab, onOpen }: { onTab: (t: Tab) => void; onOpen: (
           {canInstall() ? <Action title="Install Hearth Live Messenger" onClick={() => void promptInstall()} /> : null}
         </Group>
 
-        <Group title="Appearance">
+        <Group title="Appearance" id="settings-appearance">
           <AppearanceRows />
           <Action title="Reset to Hearth defaults" onClick={() => prefs.set({ theme: 'system', accent: '', wallpaper: 'default', doodles: true, wallpaperDim: 0, compact: false })} />
         </Group>
@@ -126,7 +133,7 @@ export function Settings({ onTab, onOpen }: { onTab: (t: Tab) => void; onOpen: (
           <BackupRows />
         </Group>
 
-        <Group title="About">
+        <Group title="About" id="settings-about">
           {desktop ? <Action title="Server" sub={location.host} onClick={desktopChangeServer} /> : null}
           <Toggle title="Send crash reports" checked={prefs.crashReports} onChange={(v) => set('crashReports', v)} />
           <Action title="About Hearth Live Messenger" sub={`${__APP_VERSION__}${info?.version ? `, server ${info.version}` : ''}`} onClick={() => setDialog('about')} />

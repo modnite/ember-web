@@ -36,7 +36,7 @@ export function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   }, [data, cat, q]);
   return (
     <div className="mp-body">
-      <div className="mp-search"><Icon name="search" /><input type="search" inputMode="search" enterKeyHint="search" placeholder="Search emoji" aria-label="Search emoji" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="mp-search"><input type="search" inputMode="search" enterKeyHint="search" placeholder="Search emoji" aria-label="Search emoji" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {!q && data ? (
         <div className="mp-cats" role="tablist" aria-label="Emoji groups">
           {data.groups.map((g, i) => (
@@ -96,7 +96,7 @@ function GifTab({ onPick }: { onPick: (p: Pick) => void }) {
     <div className="mp-body">
       <div className="mp-search-row">
         <button type="button" className="icon-btn" aria-label="Favourites" title="Favourites" aria-pressed={kept} onClick={() => setKept(!kept || !status?.enabled)}><Icon name="star" /></button>
-        {status?.enabled ? <div className="mp-search"><Icon name="search" /><input type="search" inputMode="search" enterKeyHint="search" placeholder={status.placeholder} aria-label={status.placeholder} value={q} onFocus={() => setKept(false)} onChange={(e) => { setKept(false); setQ(e.target.value); }} /></div> : null}
+        {status?.enabled ? <div className="mp-search"><input type="search" inputMode="search" enterKeyHint="search" placeholder={status.placeholder} aria-label={status.placeholder} value={q} onFocus={() => setKept(false)} onChange={(e) => { setKept(false); setQ(e.target.value); }} /></div> : null}
       </div>
       {kept ? (
         <div className="mp-grid gifs" aria-label="Your GIFs">
@@ -135,14 +135,13 @@ function FavTile({ fav, onPick, onRemove }: { fav: Fav; onPick: () => void; onRe
 }
 
 /** Emoji, GIFs and stickers under the message box. Emoji go into the message; a GIF or sticker shows large first, and Send there sends it. */
-export function MediaPanel({ onEmoji, onSend, onSticker, onClose }: { onEmoji: (e: string) => void; onSend: (file: File) => void; onSticker: (s: Sticker) => void; onClose: () => void }) {
+export function MediaPanel({ onEmoji, onSend, onSticker }: { onEmoji: (e: string) => void; onSend: (file: File) => void; onSticker: (s: Sticker) => void }) {
   const [tab, setTab] = useState<Tab>('emoji');
   const [pick, setPick] = useState<Pick | null>(null);
   return (
     <div className="media-panel" role="region" aria-label="Emoji, GIFs and stickers">
       <div className="mp-tabs" role="tablist">
         {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setPick(null); setTab(id); }}>{label}</button>)}
-        <button type="button" className="mp-close" aria-label="Close" onClick={onClose}><Icon name="down" /></button>
       </div>
       {/* The grid stays behind the preview, so Back returns to the same search and place. */}
       <div className={pick ? 'mp-stage looking' : 'mp-stage'}>

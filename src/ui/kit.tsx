@@ -130,6 +130,49 @@ export function Pop({ x, y, onClose, children }: { x: number; y: number; onClose
   );
 }
 
+/** The drawer of the other apps: it slides up from the message box over a dimmed chat, and back down on the scrim, Escape or a pull on the grabber.
+ *  It stays until it is all the way down, showing what it last held. `short`: only as tall as what is in it. */
+export function Drawer({ open, short, onClose, children }: { open: boolean; short: boolean; onClose: () => void; children: ReactNode }) {
+  const [here, setHere] = useState(open);
+  const [up, setUp] = useState(false);
+  const [pull, setPull] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const from = useRef(0);
+  const last = useRef({ children, short });
+  if (open) last.current = { children, short };
+  useLayoutEffect(() => {
+    if (open) { setHere(true); return; }
+    setUp(false);
+    setPull(null);
+    const t = window.setTimeout(() => setHere(false), 220);
+    return () => window.clearTimeout(t);
+  }, [open]);
+  // Laid out once below the edge, so that it has somewhere to slide from.
+  useLayoutEffect(() => { if (here && open) { void box.current?.offsetHeight; setUp(true); } }, [here, open]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent): void => {
+      // Escape in a preview goes back to the grid first.
+      if (e.key !== 'Escape' || (e.target as HTMLElement).closest?.('.mp-look')) return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, onClose]);
+  if (!here) return null;
+  const letGo = (): void => { if (pull !== null && pull > 50) onClose(); setPull(null); };
+  return (
+    <div className={up ? 'drawer-room up' : 'drawer-room'}>
+      <div className="drawer-dim" onClick={onClose} />
+      <div ref={box} className={last.current.short ? 'drawer short' : 'drawer'} style={pull === null ? undefined : { transform: `translateY(${pull}px)`, transition: 'none' }}>
+        <div className="drawer-grab" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); from.current = e.clientY; setPull(0); }} onPointerMove={(e) => { if (pull !== null) setPull(Math.max(0, e.clientY - from.current)); }} onPointerUp={letGo} onPointerCancel={() => setPull(null)}><i /></div>
+        {last.current.children}
+      </div>
+    </div>
+  );
+}
+
 /** Words only, as in the other apps; `children` goes in front (a presence square). `checked` is the choice in force. */
 export function MenuItem({ label, onClick, danger, checked, children }: { label: string; onClick: () => void; danger?: boolean; checked?: boolean; children?: ReactNode }) {
   return <button type="button" role="menuitem" className={`menu-item${danger ? ' danger' : ''}${checked ? ' checked' : ''}`} onClick={onClick}>{children}{label}</button>;

@@ -5,7 +5,7 @@ import { useStore } from '../lib/store';
 import { Avatar, IconButton, MenuItem, Pop } from './kit';
 import { AddPerson } from './People';
 import { NewChat } from './NewChat';
-import { NameDialog } from './Settings';
+import { NameDialog, showSettings } from './Settings';
 
 export type Tab = 'chats' | 'people' | 'settings';
 const TABS: [Tab, string][] = [['chats', 'Chats'], ['people', 'Contacts'], ['settings', 'Settings']];
@@ -36,23 +36,22 @@ export function HomeHead({ tab, onTab, onOpen, search }: { tab: Tab; onTab: (t: 
         {search ?? <span style={{ flex: 1 }} />}
         <IconButton icon="personAdd" label="Add a contact" onClick={() => setDialog('add')} />
         <IconButton icon="groupAdd" label="New group" onClick={() => setDialog('group')} />
-        <IconButton icon="menu" label="Menu" onClick={(e) => setMore(under(e))} />
+        <IconButton icon="menu" label="Menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 190, y: r.bottom + 4 }); }} />
       </div>
       <nav className="pill-tabs" aria-label="Sections">
         {TABS.map(([t, label]) => <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} onClick={() => onTab(t)}>{label}{t === 'people' && requests > 0 ? <span className="badge">{requests}</span> : null}</button>)}
       </nav>
       {status ? (
         <Pop {...status} onClose={closeStatus}>
-          {(['online', 'busy', 'away', 'invisible'] as const).map((s) => <MenuItem key={s} label={STATUS_WORDS[s]!} onClick={() => setStatus(s)}><span className="square" data-presence={presenceOf({ status: s })} /></MenuItem>)}
+          {(['online', 'busy', 'away', 'invisible'] as const).map((s) => <MenuItem key={s} label={STATUS_WORDS[s]!} checked={me.status === s} onClick={() => setStatus(s)}><span className="square" data-presence={presenceOf({ status: s })} /></MenuItem>)}
         </Pop>
       ) : null}
       {more ? (
         <Pop {...more} onClose={closeMore}>
-          <MenuItem label="Name and message" onClick={() => setDialog('name')} />
-          <MenuItem label="Add a contact" onClick={() => setDialog('add')} />
-          <MenuItem label="New group" onClick={() => setDialog('group')} />
-          <MenuItem label="Settings" onClick={() => onTab('settings')} />
-          {document.fullscreenEnabled ? <MenuItem label={document.fullscreenElement ? 'Leave full screen' : 'Full screen'} onClick={toggleFullscreen} /> : null}
+          <MenuItem label="Appearance" onClick={() => { onTab('settings'); showSettings('appearance'); }} />
+          <MenuItem label="About" onClick={() => { onTab('settings'); showSettings('about'); }} />
+          {/* On a computer it is a button in the list window's title bar. */}
+          {!window.matchMedia('(min-width: 900px)').matches && document.fullscreenEnabled ? <MenuItem label={document.fullscreenElement ? 'Leave full screen' : 'Full screen'} onClick={toggleFullscreen} /> : null}
           <hr />
           <MenuItem label="Sign out" onClick={() => void signOut()} />
         </Pop>
