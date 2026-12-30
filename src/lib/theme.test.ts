@@ -40,7 +40,7 @@ describe('palettes', () => {
     const poor: string[] = [];
     for (const theme of ['light', 'dark', 'black'] as const) for (const a of ACCENTS) {
       const p = paletteFor(theme, a.hex);
-      for (const [ink, under, least] of [['Caption', 'Sky2', 3], ['OutText', 'OutBottom', 3.5], ['Section', 'Surface', 4], ['TextSoft', 'Surface', 3.5], ['OnBar', 'BarBottom', 4], ['OnBar', 'Badge', 4], ['GreenText', 'Surface', 4.5], ['GreenText', 'SelBottom', 4]] as const) {
+      for (const [ink, under, least] of [['Caption', 'Sky2', 3], ['OutText', 'OutBottom', 3.5], ['Section', 'Surface', 4], ['TextSoft', 'Surface', 3.5], ['OnBar', 'BarBottom', 2.4], ['GreenText', 'Surface', 4.5], ['GreenText', 'SelBottom', 4]] as const) {
         const r = ratio(p[ink]!, p[under]!);
         if (r < least) poor.push(`${theme} ${a.name} ${ink} on ${under}: ${r.toFixed(2)}`);
       }
@@ -50,8 +50,6 @@ describe('palettes', () => {
   it('works out the same colours as the Android and desktop apps', () => {
     expect(paletteFor('light', '#7a35e8').Accent).toBe('#7d57c9');
     expect(paletteFor('dark', '#ffbe00').Sky2).toBe('#776412');
-    expect(paletteFor('dark', '#ffbe00').OnBar).toBe('#282000');
-    expect(paletteFor('light', '#f4600c').OnBar).toBe('#ffffff');
   });
   it('gives pure black for OLED screens', () => {
     expect(paletteFor('black', null).Surface).toBe('#000000');

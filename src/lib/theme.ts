@@ -106,9 +106,6 @@ function retint(hex: string, hue: number, saturation: number): string {
   return asBright(hslToHex((((h + hue - HEARTH_HUE) % 360) + 360) % 360, clamp(s * saturation), l), hex);
 }
 
-/** Words and icons on the bar, badges and buttons, as wordsOn in HearthPalette.kt: a near-black of the same hue on the bright ones, where white is too faint. */
-const wordsOn = (back: string, hue: number, saturation: number): string => (brightness(back) > 0.26 ? retint('#041b29', hue, saturation) : '#ffffff');
-
 /** The palette for a theme and an accent (null is Hearth blue), worked out the way the Android app does it. */
 export function paletteFor(name: PaletteName, accent: string | null): Record<string, string> {
   const base = PALETTES[name];
@@ -120,7 +117,6 @@ export function paletteFor(name: PaletteName, accent: string | null): Record<str
   const sat = Math.min(1.2, Math.max(0.2, s / 0.55)) * calm;
   const out = { ...base };
   for (const k of TINTED) out[k] = retint(base[k]!, h, sat);
-  out.OnBar = wordsOn(out.BarBottom!, h, sat);
   return out;
 }
 
