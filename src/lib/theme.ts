@@ -81,17 +81,19 @@ function hslToHex(h: number, s: number, l: number): string {
 /** Hearth's own blue sits at this hue; an accent turns every blue by its distance from here. */
 const HEARTH_HUE = 199;
 
+const squares = (c: string): number[] => [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2);
+const weigh = (v: number[]): number => 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
+const brightness = (hex: string): number => weigh(squares(hex));
+
 /**
  * A turned colour brought closer to the brightness the eye sees in the blue it replaces, so words stay readable on it: purple, blue and red get
  * lighter, yellow and green a little darker. Not all of the way, which turns red to salmon and yellow to brown. Squares stand in for the exact sRGB curve, which every
  * Hearth app can work out the same way.
  */
 function asBright(hex: string, like: string): string {
-  const lin = (c: string): number[] => [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2);
-  const y = (v: number[]): number => 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
-  const v = lin(hex);
-  const have = y(v);
-  const want = y(lin(like));
+  const v = squares(hex);
+  const have = weigh(v);
+  const want = brightness(like);
   if (have <= 0 || have >= 1) return hex;
   const t = (0.6 * (want - have)) / (1 - have);
   const out = have < want ? v.map((x) => x + (1 - x) * t) : v.map((x) => x * Math.cbrt(want / have));
@@ -104,6 +106,9 @@ function retint(hex: string, hue: number, saturation: number): string {
   return asBright(hslToHex((((h + hue - HEARTH_HUE) % 360) + 360) % 360, clamp(s * saturation), l), hex);
 }
 
+/** Words and icons on the bar, badges and buttons, as wordsOn in HearthPalette.kt: a near-black of the same hue on the bright ones, where white is too faint. */
+const wordsOn = (back: string, hue: number, saturation: number): string => (brightness(back) > 0.26 ? retint('#041b29', hue, saturation) : '#ffffff');
+
 /** The palette for a theme and an accent (null is Hearth blue), worked out the way the Android app does it. */
 export function paletteFor(name: PaletteName, accent: string | null): Record<string, string> {
   const base = PALETTES[name];
@@ -115,6 +120,7 @@ export function paletteFor(name: PaletteName, accent: string | null): Record<str
   const sat = Math.min(1.2, Math.max(0.2, s / 0.55)) * calm;
   const out = { ...base };
   for (const k of TINTED) out[k] = retint(base[k]!, h, sat);
+  out.OnBar = wordsOn(out.BarBottom!, h, sat);
   return out;
 }
 

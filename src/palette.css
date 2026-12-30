@@ -45,6 +45,7 @@
   --h-online: #4cc04c;
   --h-offline: #c0cad2;
   --h-sq-online: #3fb53f;
+  --h-green-text: #256b25;
   --h-sq-busy: #dd3333;
   --h-sq-away: #e9a31a;
   --h-sq-offline: #aaaaaa;
@@ -125,6 +126,7 @@
   --h-online: #4cc04c;
   --h-offline: #4b5d6b;
   --h-sq-online: #3fb53f;
+  --h-green-text: #8be08b;
   --h-sq-busy: #dd3333;
   --h-sq-away: #e9a31a;
   --h-sq-offline: #6e7b85;
@@ -205,6 +207,7 @@
   --h-online: #4cc04c;
   --h-offline: #4b5d6b;
   --h-sq-online: #3fb53f;
+  --h-green-text: #8be08b;
   --h-sq-busy: #dd3333;
   --h-sq-away: #e9a31a;
   --h-sq-offline: #6e7b85;
