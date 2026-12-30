@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- Firefox has the slim blue scrollbars too.
+- The voice note is no longer in the attach drawer: it is the round button in the message box.
+
 ## 0.25.1
 
 - The emoji, GIF, sticker and attach drawers slide up and down, have rounded corners and dim the chat, as in the other apps. Pull one down to close it.

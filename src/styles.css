@@ -70,6 +70,12 @@ a { color: var(--h-link); }
 ::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; min-height: 28px; min-width: 28px; }
 ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--h-field); background-clip: padding-box; }
 @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; } }
+/* Firefox: the bar that Hearth draws itself (lib/scrollbars.ts), where the browser's own is put away. */
+[data-bar] { scrollbar-width: none; }
+.own-bar { width: 5px; border-radius: 3px; background: var(--thumb); touch-action: none; }
+.own-bar[hidden] { display: none; }
+.own-bar::before { content: ''; position: absolute; inset: 0 -2px 0 -5px; }
+.own-bar:hover, .own-bar:active { background: var(--h-field); }
 .scroll { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 
 /* ------------------------------------------------------------------ shell */
