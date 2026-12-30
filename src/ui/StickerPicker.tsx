@@ -4,6 +4,7 @@ import { loadManifest, type SignalPack } from '../lib/signal';
 import { favouriteSticker, loadStickers, makeSticker, moveOldStickers, useStickers, type Sticker, type StickerPack } from '../lib/stickers';
 import { useStore } from '../lib/store';
 import { Icon, MenuItem, Pop } from './kit';
+import type { Pick } from './PickPreview';
 import { SignalPackView, SignalPicker, StickerImage } from './SignalPicker';
 
 type Open = 'recent' | 'fav' | 'packs' | 'signal' | `p:${string}` | `s:${string}`;
@@ -16,7 +17,8 @@ function SignalCover({ pack }: { pack: SignalPack }) {
 }
 
 /** Stickers from the account: recent, favourites, the packs you have, and where to get more. */
-export function StickerPicker({ onSticker, onSend }: { onSticker: (s: Sticker) => void; onSend: (file: File) => void }) {
+export function StickerPicker({ onPick }: { onPick: (p: Pick) => void }) {
+  const onFile = (file: File): void => onPick({ file });
   const me = useStickers((s) => s.me);
   const showToast = useStore((s) => s.showToast);
   const [open, setOpen] = useState<Open | null>(null);
@@ -47,11 +49,11 @@ export function StickerPicker({ onSticker, onSend }: { onSticker: (s: Sticker) =
       {at === 'packs' || at === 'signal' ? (
         <div className="pill-tabs mp-pills"><button type="button" aria-selected={at === 'packs'} role="tab" onClick={() => setOpen('packs')}>Hearth</button><button type="button" role="tab" aria-selected={at === 'signal'} onClick={() => setOpen('signal')}>Signal</button></div>
       ) : null}
-      {at === 'packs' ? <PackList onOpen={(id) => setOpen(`p:${id}`)} /> : at === 'signal' ? <SignalPicker onSend={onSend} /> : sig ? <SignalPackView pack={sig} onSend={onSend} /> : (
+      {at === 'packs' ? <PackList onOpen={(id) => setOpen(`p:${id}`)} /> : at === 'signal' ? <SignalPicker onSend={onFile} /> : sig ? <SignalPackView pack={sig} onSend={onFile} /> : (
         <div className="mp-grid stickers">
           {at === 'fav' ? <button type="button" className="mp-add" aria-label="Make a sticker from a picture" title="Make a sticker from a picture" onClick={() => pick.current?.click()}><Icon name="add" /></button> : null}
           {shown.map((s) => (
-            <button key={s.id} type="button" className="mp-tile" aria-label={s.emoji ? `Send the ${s.emoji} sticker` : 'Send this sticker'} title={s.emoji || undefined} onClick={() => onSticker(s)} onContextMenu={(e) => { e.preventDefault(); setMenu({ s, x: e.clientX, y: e.clientY }); }}>
+            <button key={s.id} type="button" className="mp-tile" aria-label={s.emoji ? `${s.emoji} sticker` : 'Sticker'} title={s.emoji || undefined} onClick={() => onPick({ src: s.url, sticker: s })} onContextMenu={(e) => { e.preventDefault(); setMenu({ s, x: e.clientX, y: e.clientY }); }}>
               <img src={s.animated ? s.url : s.thumb} alt="" loading="lazy" decoding="async" draggable={false} />
             </button>
           ))}

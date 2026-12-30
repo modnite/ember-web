@@ -2,6 +2,7 @@
 
 ## Next
 
+- A sticker or GIF you pick shows large first. Send sends it, Back returns to the list where you were.
 - Easier to read: the green "In a call" in the chat list, and the words and icons on the yellow, teal and green bars, which are dark now.
 
 ## 0.24.0

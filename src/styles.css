@@ -346,6 +346,12 @@ svg.ico { width: 24px; height: 24px; fill: var(--on-surface-variant); flex: none
 .mp-tabs button[aria-selected='true'] { color: var(--primary); border-bottom-color: var(--primary); }
 .mp-close { width: 48px; display: grid; place-items: center; color: var(--on-surface-variant); }
 .mp-close svg { width: 24px; height: 24px; fill: currentColor; }
+.mp-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mp-stage.looking > .mp-body { visibility: hidden; }
+.mp-look { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+.mp-look-picture { flex: 1; min-height: 0; position: relative; }
+.mp-look-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.mp-look-row { display: flex; justify-content: flex-end; gap: 8px; }
 .mp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mp-search { display: flex; align-items: center; gap: 8px; margin: 8px 12px 4px; padding: 0 14px; min-height: 34px; background: var(--h-input-fill); border: 1px solid var(--h-input-line); border-radius: 17px; flex: none; }
 .mp-search svg { width: 20px; height: 20px; fill: var(--on-surface-variant); flex: none; }
