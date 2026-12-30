@@ -3,6 +3,9 @@
 ## Next
 
 - The green "In a call" in the chat list is easier to read.
+- A tidy-up so every screen matches the Android, Windows and Linux apps: chat and group details, menus, search fields, check boxes, notice strips, settings rows and the sign-in screen.
+- The paperclip opens a drawer above the message box instead of a small menu.
+- Fixed: the pinned message strip could sit on top of the name at the top of a chat.
 
 ## 0.24.0
 

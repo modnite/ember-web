@@ -40,7 +40,7 @@ export function BackupRows() {
   return (
     <>
       <Toggle title="Keep in sync with my other devices" checked={enabled} onChange={keepInSync} />
-      <div className="setting"><span className="main">Last backup</span><span className="value">{now === 'working' ? 'Backing up' : at ? listTime(at) : 'Never'}</span><button type="button" className="btn tonal" disabled={now !== 'idle'} onClick={go}>Back up now</button></div>
+      <div className="setting"><span className="main">Last backup<small>{now === 'working' ? 'Backing up' : at ? listTime(at) : 'Never'}</small></span><button type="button" className="btn tonal" disabled={now !== 'idle'} onClick={go}>Back up now</button></div>
     </>
   );
 }

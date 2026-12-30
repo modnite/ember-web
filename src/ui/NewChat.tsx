@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
-import { Avatar, Icon, Sheet, Toggle } from './kit';
+import { Avatar, Icon, SearchPill, Sheet, Toggle } from './kit';
 
 /** Start a chat with someone you know, or make a group. Only people you are connected to are offered (the server never lists strangers). */
 export function NewChat({ onClose, onOpen, startGroup = false }: { startGroup?: boolean; onClose: () => void; onOpen: (roomId: string) => void }) {
@@ -54,23 +54,21 @@ export function NewChat({ onClose, onOpen, startGroup = false }: { startGroup?: 
     >
       {group ? (
         <>
-          <label className="field-label" htmlFor="gn">Group name</label>
-          <input id="gn" className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoFocus />
+          <input className="input" placeholder="Group name" aria-label="Group name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoFocus />
           <Toggle title="End-to-end encrypted" checked={encrypted} onChange={setEncrypted} />
         </>
       ) : (
         <button type="button" className="menu-item" style={{ padding: 0 }} onClick={() => setGroup(true)}>
-          <Icon name="people" />New group
+          <Icon name="groupAdd" />New group
         </button>
       )}
-      <label className="field-label" htmlFor="np">{group ? 'Add people' : 'People'}</label>
-      <input id="np" className="input" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+      <div style={{ margin: '10px 0 4px' }}><SearchPill hint="Search contacts" value={q} onChange={setQ} /></div>
       <div style={{ marginTop: 8 }}>
         {people.map((u) => (
-          <button key={u!.id} type="button" className="check-row" onClick={() => void pick(u!.id)}>
-            {group ? <input type="checkbox" readOnly checked={picked.includes(u!.id)} tabIndex={-1} aria-hidden="true" /> : null}
+          <button key={u!.id} type="button" className="member" role={group ? 'checkbox' : undefined} aria-checked={group ? picked.includes(u!.id) : undefined} onClick={() => void pick(u!.id)}>
             <Avatar user={u} size={40} dot />
-            <span style={{ flex: 1, minWidth: 0 }}>{u!.displayName}<small style={{ display: 'block', color: 'var(--on-surface-variant)' }}>@{u!.username}</small></span>
+            <span className="grow"><b>{u!.displayName}</b><small>@{u!.username}</small></span>
+            {group ? <i className="check" /> : null}
           </button>
         ))}
         {people.length === 0 ? <p className="empty">Nobody here yet.</p> : null}

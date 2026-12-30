@@ -7,7 +7,7 @@ import { isMuted } from '../lib/mute';
 import { useStore } from '../lib/store';
 import { doing } from '../lib/sending';
 import type { Message, Room } from '../lib/types';
-import { Avatar, Confirm, Icon, IconButton, MenuItem, Pop } from './kit';
+import { Avatar, Confirm, Icon, IconButton, MenuItem, Pop, SearchPill } from './kit';
 import { HomeHead, type Tab } from './Home';
 import { NewChat } from './NewChat';
 
@@ -51,6 +51,23 @@ const Row = memo(function Row({ room, meId, selected, typing, calling, preview, 
     </button>
   );
 });
+
+/** How many requests were waiting when the strip was closed: it comes back when there are more. */
+let requestsSeen = 0;
+
+/** People who want to add you, above the chats, as in the other apps. */
+function RequestsNote({ onReview }: { onReview: () => void }) {
+  const n = useStore((s) => s.contacts.incoming.length);
+  const [seen, setSeen] = useState(requestsSeen);
+  if (n <= seen) return null;
+  return (
+    <div className="notice">
+      <span>{n === 1 ? '1 contact request is waiting.' : `${n} contact requests are waiting.`}</span>
+      <button type="button" className="go" onClick={onReview}>Review</button><i className="grow" />
+      <IconButton icon="close" label="Close" onClick={() => { requestsSeen = n; setSeen(n); }} />
+    </div>
+  );
+}
 
 export function ChatList({ activeId, onOpen, onTab }: { activeId: string | null; onOpen: (id: string) => void; onTab: (t: Tab) => void }) {
   const rooms = useStore((s) => s.rooms);
@@ -98,13 +115,12 @@ export function ChatList({ activeId, onOpen, onTab }: { activeId: string | null;
   return (
     <>
       <HomeHead tab="chats" onTab={onTab} onOpen={onOpen} search={
-        <div className="search">
-          <input type="search" placeholder="Search" aria-label="Search chats and messages" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" autoComplete="off" />
-        </div>
+        <SearchPill hint="Search chats" label="Search chats and messages" value={q} onChange={setQ} />
       } />
       {archived ? <div className="topbar" style={{ minHeight: 40, paddingTop: 2 }}><IconButton icon="back" label="Back to chats" onClick={() => setArchived(false)} /><h1>Archived</h1></div> : null}
       <div className="list-wrap">
         <div className="scroll" style={{ flex: 1, minHeight: 0, paddingBottom: 88 }} role="list">
+          <RequestsNote onReview={() => onTab('people')} />
           {list.map((r) => {
             const t = typing[r.id];
             const isTyping = !!t && Object.entries(t).some(([uid, until]) => uid !== me.id && until > now);
@@ -163,7 +179,7 @@ export function ChatList({ activeId, onOpen, onTab }: { activeId: string | null;
           </Pop>
         );
       })() : null}
-      {gone ? <Confirm danger title={gone.kind === 'group' ? `Leave ${roomTitle(gone, me.id)}?` : `Delete the chat with ${roomTitle(gone, me.id)}?`} text={gone.kind === 'group' ? undefined : 'It is removed for you only.'} yes={gone.kind === 'group' ? 'Leave' : 'Delete'} onYes={() => void (gone.kind === 'group' ? leaveRoom(gone.id) : deleteChat(gone.id)).catch((e: Error) => showToast(e.message))} onClose={() => setGone(null)} /> : null}
+      {gone ? <Confirm danger title={gone.kind === 'group' ? `Leave ${roomTitle(gone, me.id)}?` : `Delete the chat with ${roomTitle(gone, me.id)}?`} yes={gone.kind === 'group' ? 'Leave' : 'Delete'} onYes={() => void (gone.kind === 'group' ? leaveRoom(gone.id) : deleteChat(gone.id)).catch((e: Error) => showToast(e.message))} onClose={() => setGone(null)} /> : null}
     </>
   );
 }

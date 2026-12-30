@@ -41,7 +41,7 @@ function Cell({ a, roomId, onOpen }: { a: RoomMediaItem; roomId: string; onOpen:
 /** One file or voice message in the list. */
 function FileRow({ a, roomId, who, onOpen }: { a: RoomMediaItem; roomId: string; who: string; onOpen: () => void }) {
   const { url, locked } = useAttachment(a, roomId);
-  if (kind(a) === 'audio' && url) return <div className="shared-file voice"><AudioPlayer src={url} file={a} /><small>{who ? `${who} · ` : ''}{day(a.createdAt)}</small></div>;
+  if (kind(a) === 'audio' && url) return <div className="shared-file voice"><AudioPlayer src={url} file={a} about={`${who ? `${who} · ` : ''}${day(a.createdAt)}`} /></div>;
   if (kind(a) === 'voice') {
     return <div className="shared-file voice">{url ? <AudioPlayer src={url} /> : <Icon name={locked ? 'lock' : 'mic'} className="shared-ico" />}<small>{who ? `${who} · ` : ''}{day(a.createdAt)}</small></div>;
   }

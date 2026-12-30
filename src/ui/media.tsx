@@ -113,7 +113,7 @@ export function AttachmentView({ a, roomId, onOpen }: { a: Attachment; roomId: s
 const mmss = (s: number): string => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 
 /** Voice messages, and sound files with their name and Save ([file]): iOS needs the sound started from a tap and plays it inline, which is what a button and an audio element give. */
-export function AudioPlayer({ src, file }: { src: string; file?: Attachment }) {
+export function AudioPlayer({ src, file, about }: { src: string; file?: Attachment; about?: string }) {
   const ref = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
@@ -150,7 +150,7 @@ export function AudioPlayer({ src, file }: { src: string; file?: Attachment }) {
           <div className="about">
             <b>{file.filename}</b>
             <div className="seek" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }} onPointerMove={seek}>{bar}</div>
-            <small>{failed ? 'Could not play' : playing || t > 0 ? `${mmss(t)} / ${mmss(len)}` : fileSize(file.size)}</small>
+            <small>{failed ? 'Could not play' : playing || t > 0 ? `${mmss(t)} / ${mmss(len)}` : fileSize(file.size)}{about ? ` · ${about}` : ''}</small>
           </div>
           <a className="save" href={src} download={file.filename} aria-label={`Save ${file.filename}`} title="Save"><Icon name="download" /></a>
         </>
