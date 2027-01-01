@@ -1,7 +1,8 @@
 # Changelog
 
-## Next
+## 0.25.2
 
+- Messages show up sooner after their notification: a dead connection is noticed in seconds.
 - Firefox has the slim blue scrollbars too.
 - The voice note is no longer in the attach drawer: it is the round button in the message box.
 
