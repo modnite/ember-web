@@ -20,6 +20,9 @@ export class Realtime {
   private openedAt = 0;
   private wanted = false;
   private pingTimer: number | null = null;
+  private checkTimer: number | null = null;
+  /** Counts what came in, so a check can tell whether anything did. */
+  private heard = 0;
   connected = false;
 
   on(fn: Listener): () => void {
@@ -47,7 +50,8 @@ export class Realtime {
     window.removeEventListener('pageshow', this.wake);
     if (this.timer !== null) window.clearTimeout(this.timer);
     if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
-    this.timer = this.pingTimer = null;
+    if (this.checkTimer !== null) window.clearTimeout(this.checkTimer);
+    this.timer = this.pingTimer = this.checkTimer = null;
     this.ws?.close();
     this.ws = null;
     this.set(false);
@@ -59,7 +63,7 @@ export class Realtime {
 
   private wake = (): void => {
     if (!this.wanted || document.visibilityState === 'hidden') return;
-    if (this.ws?.readyState === WebSocket.OPEN) return;
+    if (this.ws?.readyState === WebSocket.OPEN) return this.check();
     // A socket parked in CONNECTING is the one state that never recovers on its own: the browser
     // gave up on the handshake but never fired close, so open() would keep declining to make a new
     // one and the app would sit on "Connecting" until it was force-closed. If the attempt is stale,
@@ -75,6 +79,29 @@ export class Realtime {
     this.retry = 0;
     this.open();
   };
+
+  /**
+   * Is a connection that looks open still carrying anything? After a sleep or a change of network it can be dead without the browser
+   * noticing for minutes, and messages then show long after their notification (push has a connection of its own). The server answers a
+   * ping at once; without an answer the connection is left behind and a new one opened.
+   */
+  check(): void {
+    const ws = this.ws;
+    if (!this.wanted || this.checkTimer !== null) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return this.open();
+    const before = this.heard;
+    this.send({ t: 'ping' });
+    this.checkTimer = window.setTimeout(() => {
+      this.checkTimer = null;
+      if (this.ws !== ws || this.heard !== before) return;
+      // close() on a dead connection waits for an answer that never comes, so don't wait for its close event.
+      this.ws = null;
+      ws.close();
+      this.set(false);
+      this.retry = 0;
+      this.open();
+    }, ANSWER_MS);
+  }
 
   private set(v: boolean): void {
     if (this.connected === v) return;
@@ -94,8 +121,10 @@ export class Realtime {
     // A handshake that never completes must not hang the app: give up and let the retry take over.
     window.setTimeout(() => {
       if (this.ws === ws && ws.readyState === WebSocket.CONNECTING) ws.close();
-    }, 3000);
+    }, HANDSHAKE_MS);
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
+      this.heard++;
       let frame: Frame;
       try {
         frame = JSON.parse(String(e.data)) as Frame;
@@ -118,8 +147,13 @@ export class Realtime {
     };
     ws.onerror = () => ws.close();
     // A socket that stalls without closing (a phone changing networks) is noticed by a ping the server answers.
-    if (this.pingTimer === null) this.pingTimer = window.setInterval(() => this.send({ t: 'ping' }), 25_000);
+    if (this.pingTimer === null) this.pingTimer = window.setInterval(() => { if (this.ws?.readyState === WebSocket.OPEN) this.check(); }, 25_000);
   }
 }
+
+/** How long the server may take to answer a ping. */
+const ANSWER_MS = 5_000;
+/** How long a new connection may take to open. On a busy server 3 seconds was too short: it was given up and tried again, over and over. */
+const HANDSHAKE_MS = 10_000;
 
 export const realtime = new Realtime();

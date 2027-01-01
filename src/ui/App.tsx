@@ -1,5 +1,6 @@
 import { hideText } from '../lib/quiet';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { realtime } from '../lib/realtime';
 import { useStore } from '../lib/store';
 import { useDesk } from '../lib/desk';
 import { watchIdle } from '../lib/idle';
@@ -116,7 +117,7 @@ export function App() {
   useEffect(() => {
     const on = (): void => setHash(location.hash);
     window.addEventListener('hashchange', on);
-    const sw = (e: MessageEvent): void => { const d = e.data as { type?: string; roomId?: string } | undefined; if (d?.type === 'OPEN_ROOM' && d.roomId) location.hash = `#/chat/${d.roomId}`; };
+    const sw = (e: MessageEvent): void => { const d = e.data as { type?: string; roomId?: string } | undefined; if (d?.type === 'OPEN_ROOM' && d.roomId) location.hash = `#/chat/${d.roomId}`; if (d?.type === 'NEWS') realtime.check(); };
     navigator.serviceWorker?.addEventListener('message', sw);
     return () => { window.removeEventListener('hashchange', on); navigator.serviceWorker?.removeEventListener('message', sw); };
   }, []);

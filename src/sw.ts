@@ -43,6 +43,8 @@ self.addEventListener('push', (event) => {
       // Someone looking at the app already sees the message: no banner on top of it. (iOS requires every push to show a notification
       // in the end, so on WebKit the banner is shown even then; visibility is only trusted where the browser reports it.)
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // The message itself comes over the page's own connection: let an open page make sure that one still works.
+      for (const w of windows) w.postMessage({ type: 'NEWS' });
       const focused = windows.some((w) => w.visibilityState === 'visible' && w.focused);
       const isWebKit = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Firefox/.test(self.navigator.userAgent);
       if (focused && !isWebKit) return;
