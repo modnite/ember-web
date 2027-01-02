@@ -121,6 +121,9 @@ export const api = {
 
   // ---- messages
   messages: (roomId: string, before?: number) => req<{ messages: Message[] }>(`/api/rooms/${roomId}/messages${before ? `?before=${before}` : ''}`),
+  /** The page `before` or `after` a time, or the one `around` a message. Servers before 1.14.0 only go back, and don't say what lies on either side.
+   *  One more than a page, as the message it is read from comes along again. */
+  messagePage: (roomId: string, at: string, limit = 51) => req<{ messages: Message[]; older?: boolean; newer?: boolean }>(`/api/rooms/${roomId}/messages?limit=${limit}&${at}`),
   sendMessage: (roomId: string, body: string, replyTo?: string) => req<{ message: Message }>(`/api/rooms/${roomId}/messages`, json({ body, ...(replyTo ? { replyTo } : {}) })),
   editMessage: (id: string, body: string) => req<{ message: Message }>(`/api/messages/${id}`, patch({ body })),
   deleteMessage: (id: string) => req<{ ok: true }>(`/api/messages/${id}`, del()),

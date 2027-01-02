@@ -1,4 +1,5 @@
 import { oneLine } from './formatting';
+import { added, at as heldAt, changed, CHUNK, closed, KEEP, toNewest, trimmed, withNewer, withNewest, withOlder, type Held } from './held';
 import { create } from 'zustand';
 import { api, ApiError, onAuthLost } from './api';
 import { PIECES_FROM, SEALED_MAX, uploadInPieces } from './pieces';
@@ -48,7 +49,10 @@ interface State {
   roomsLoaded: boolean;
   users: Record<string, User>;
   contacts: Contacts;
+  /** Per chat the part that is on screen: at most a few pages (held.ts). */
   messages: Record<string, Message[]>;
+  /** The newest messages of a chat, while its reader is further back than they go. */
+  newest: Record<string, Message[] | undefined>;
   /** loading: first page on its way; more: older messages exist; done: that is everything. */
   history: Record<string, 'loading' | 'more' | 'done'>;
   pending: Record<string, PendingMessage>;
@@ -79,6 +83,15 @@ interface State {
   /** Load a chat that is on screen but not in front, without marking it read. */
   peekRoom: (id: string) => Promise<void>;
   loadOlder: (roomId: string) => Promise<void>;
+  loadNewer: (roomId: string) => Promise<void>;
+  /** Back to the newest messages, which are held all along. */
+  toNewest: (roomId: string) => void;
+  /** The reader is at the newest message: what piled up above goes. */
+  trim: (roomId: string) => void;
+  /** Brings the part of a chat around a message on screen. Answers whether it is there now. */
+  goTo: (roomId: string, id: string) => Promise<boolean>;
+  /** A chat is on a screen (it can be on two), or no longer. */
+  reading: (roomId: string) => () => void;
   sendNudge: (roomId: string) => void;
   /** What the full-screen alarm says, while it shows. */
   alarm: string | null;
@@ -161,15 +174,7 @@ function mergeUsers(users: Record<string, User>, list: User[]): Record<string, U
   return out;
 }
 
-function upsertMessage(list: Message[], m: Message): Message[] {
-  const i = list.findIndex((x) => x.id === m.id);
-  if (i >= 0) {
-    const next = [...list];
-    next[i] = m;
-    return next;
-  }
-  return [...list, m].sort((a, b) => a.createdAt - b.createdAt);
-}
+const without = (h: Held, id: string): Held => ({ ...h, shown: h.shown.filter((m) => m.id !== id), ...(h.newest ? { newest: h.newest.filter((m) => m.id !== id) } : {}) });
 
 const errorText = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong.');
 
@@ -249,10 +254,8 @@ export const useStore = create<State>((set, get) => {
         const mine = m.userId === s.me?.id;
         const viewing = s.activeRoomId === m.roomId && visible();
         set((st) => {
-          const loaded = st.messages[m.roomId];
           const rooms = st.rooms.map((r) => (r.id === m.roomId ? { ...r, lastMessage: m, unread: mine || viewing ? r.unread : r.unread + 1 } : r));
-          const next: Partial<State> = { rooms: sortRooms(rooms), users: m.user ? mergeUsers(st.users, [m.user]) : st.users };
-          if (loaded) next.messages = { ...st.messages, [m.roomId]: upsertMessage(loaded, m) };
+          const next: Partial<State> = { ...(st.messages[m.roomId] ? heldIn(st, m.roomId, (h) => (readers.get(m.roomId) ? added(h, m) : trimmed(added(h, m), CHUNK))) : {}), rooms: sortRooms(rooms), users: m.user ? mergeUsers(st.users, [m.user]) : st.users };
           const typing = st.typing[m.roomId];
           if (typing && typing[m.userId]) next.typing = { ...st.typing, [m.roomId]: { ...typing, [m.userId]: 0 } };
           if (m.attachments.length && st.sending[m.roomId]?.[m.userId]) next.sending = withoutSender(st.sending, m.roomId, m.userId);
@@ -281,7 +284,7 @@ export const useStore = create<State>((set, get) => {
       case 'message.updated': {
         const m = f.message as Message;
         set((st) => ({
-          messages: st.messages[m.roomId] ? { ...st.messages, [m.roomId]: upsertMessage(st.messages[m.roomId]!, m) } : st.messages,
+          ...heldIn(st, m.roomId, (h) => changed(h, m.id, () => m)),
           rooms: st.rooms.map((r) => (r.id === m.roomId && r.lastMessage?.id === m.id ? { ...r, lastMessage: m } : r)),
         }));
         break;
@@ -290,9 +293,7 @@ export const useStore = create<State>((set, get) => {
         const roomId = String(f.roomId);
         const id = String(f.id);
         set((st) => ({
-          messages: st.messages[roomId]
-            ? { ...st.messages, [roomId]: st.messages[roomId]!.map((m) => (m.id === id ? { ...m, deletedAt: Date.now(), body: '', attachments: [] } : m)) }
-            : st.messages,
+          ...heldIn(st, roomId, (h) => changed(h, id, (m) => ({ ...m, deletedAt: Date.now(), body: '', attachments: [] }))),
           rooms: st.rooms.map((r) => (r.id === roomId && r.lastMessage?.id === id ? { ...r, lastMessage: { ...r.lastMessage, deletedAt: Date.now(), body: '', attachments: [] } } : r)),
         }));
         break;
@@ -359,7 +360,7 @@ export const useStore = create<State>((set, get) => {
         set((st) => {
           const { [roomId]: _m, ...messages } = st.messages;
           void _m;
-          return { rooms: st.rooms.filter((r) => r.id !== roomId), messages };
+          return { rooms: st.rooms.filter((r) => r.id !== roomId), messages, newest: { ...st.newest, [roomId]: undefined } };
         });
         if (s.activeRoomId === roomId) location.hash = '#/';
         break;
@@ -409,13 +410,22 @@ export const useStore = create<State>((set, get) => {
     }
   }
 
+  /** On how many screens a chat is now. */
+  const readers = new Map<string, number>();
+  /** Chats whose next page is on its way. */
+  const paging = new Set<string>();
+
+  function heldIn(st: State, roomId: string, f: (h: Held) => Held): Pick<State, 'messages' | 'newest' | 'history'> {
+    const h = f({ shown: st.messages[roomId] ?? [], start: st.history[roomId] === 'done', newest: st.newest[roomId] });
+    return { messages: { ...st.messages, [roomId]: h.shown }, newest: { ...st.newest, [roomId]: h.newest }, history: { ...st.history, [roomId]: h.start ? 'done' : 'more' } };
+  }
+
   async function refreshActive(roomId: string): Promise<void> {
     try {
       const { messages } = await api.messages(roomId);
       set((st) => {
-        const existing = st.messages[roomId] ?? [];
-        const merged = messages.reduce(upsertMessage, existing.filter((m) => !m.id.startsWith('tmp:')));
-        return { messages: { ...st.messages, [roomId]: merged }, history: { ...st.history, [roomId]: st.history[roomId] === 'done' ? 'done' : messages.length >= 50 ? 'more' : 'done' } };
+        const sent = (list: Message[]): Message[] => list.filter((m) => !m.id.startsWith('tmp:'));
+        return heldIn(st, roomId, (h) => withNewest({ ...h, shown: sent(h.shown), ...(h.newest ? { newest: sent(h.newest) } : {}) }, messages, messages.length >= CHUNK, !!readers.get(roomId)));
       });
     } catch {
       /* the next reconnect tries again */
@@ -452,10 +462,9 @@ export const useStore = create<State>((set, get) => {
       set((st) => {
         const { [tmp.id]: _p, ...pending } = st.pending;
         void _p;
-        const list = (st.messages[roomId] ?? []).filter((m) => m.id !== tmp.id);
         return {
           pending,
-          messages: { ...st.messages, [roomId]: upsertMessage(list, message) },
+          ...heldIn(st, roomId, (h) => added(without(h, tmp.id), message)),
           rooms: sortRooms(st.rooms.map((r) => (r.id === roomId ? { ...r, lastMessage: message } : r))),
         };
       });
@@ -477,6 +486,7 @@ export const useStore = create<State>((set, get) => {
     users: {},
     contacts: { contacts: [], incoming: [], outgoing: [] },
     messages: {},
+    newest: {},
     history: {},
     pending: {},
     typing: {},
@@ -540,7 +550,7 @@ export const useStore = create<State>((set, get) => {
       realtime.stop();
       forgetDevice();
       forgetBackup();
-      set({ boot: 'signedOut', me: null, rooms: [], roomsLoaded: false, messages: {}, history: {}, pending: {}, contacts: { contacts: [], incoming: [], outgoing: [] }, users: {}, activeRoomId: null, e2ee: { status: 'unknown', key: null, kid: null, keys: {}, busy: false } });
+      set({ boot: 'signedOut', me: null, rooms: [], roomsLoaded: false, messages: {}, newest: {}, history: {}, pending: {}, contacts: { contacts: [], incoming: [], outgoing: [] }, users: {}, activeRoomId: null, e2ee: { status: 'unknown', key: null, kid: null, keys: {}, busy: false } });
       setBadge([]);
     },
 
@@ -592,20 +602,81 @@ export const useStore = create<State>((set, get) => {
     },
 
     async loadOlder(roomId) {
-      const list = get().messages[roomId];
-      if (!list?.length || get().history[roomId] !== 'more') return;
-      const oldest = list.find((m) => !m.id.startsWith('tmp:'));
-      if (!oldest) return;
-      set((s) => ({ history: { ...s.history, [roomId]: 'loading' } }));
+      const first = get().messages[roomId]?.find((m) => !m.id.startsWith('tmp:'));
+      if (!first || get().history[roomId] !== 'more' || paging.has(roomId)) return;
+      paging.add(roomId);
       try {
-        const { messages } = await api.messages(roomId, oldest.createdAt);
-        set((st) => ({
-          messages: { ...st.messages, [roomId]: messages.reduce(upsertMessage, st.messages[roomId] ?? []) },
-          history: { ...st.history, [roomId]: messages.length >= 50 ? 'more' : 'done' },
-        }));
+        // times can collide, so the oldest millisecond is asked for again, unless it fills a whole page
+        let page = await api.messagePage(roomId, `before=${first.createdAt + 1}`);
+        if (page.messages.length > CHUNK && page.messages.every((m) => m.createdAt >= first.createdAt)) page = await api.messagePage(roomId, `before=${first.createdAt}`);
+        // unless the reader went elsewhere meanwhile
+        set((st) => (st.messages[roomId]?.[0]?.id === first.id ? heldIn(st, roomId, (h) => withOlder(h, page.messages, page.older ?? page.messages.length > CHUNK)) : {}));
       } catch {
-        set((s) => ({ history: { ...s.history, [roomId]: 'more' } }));
+        /* scrolling on asks again */
+      } finally {
+        paging.delete(roomId);
       }
+    },
+
+    async loadNewer(roomId) {
+      const list = get().messages[roomId];
+      const last = list?.[list.length - 1];
+      if (!last || !get().newest[roomId] || paging.has(roomId)) return;
+      paging.add(roomId);
+      try {
+        let page = await api.messagePage(roomId, `after=${last.createdAt - 1}`);
+        if (page.newer && page.messages.every((m) => m.createdAt <= last.createdAt)) page = await api.messagePage(roomId, `after=${last.createdAt}`);
+        set((st) => {
+          const now = st.messages[roomId];
+          if (!st.newest[roomId] || now?.[now.length - 1]?.id !== last.id) return {};
+          // an older server can't read forwards: on to the newest messages
+          return heldIn(st, roomId, (h) => (page.newer === undefined ? toNewest(h) : withNewer(h, page.messages, page.newer)));
+        });
+      } catch {
+        /* scrolling on asks again */
+      } finally {
+        paging.delete(roomId);
+      }
+    },
+
+    toNewest(roomId) {
+      if (get().newest[roomId]) set((st) => heldIn(st, roomId, toNewest));
+    },
+
+    trim(roomId) {
+      if ((get().messages[roomId]?.length ?? 0) > KEEP) set((st) => heldIn(st, roomId, (h) => trimmed(h)));
+    },
+
+    async goTo(roomId, id) {
+      const here = (): boolean => !!get().messages[roomId]?.some((m) => m.id === id);
+      if (here()) return true;
+      if (get().newest[roomId]?.some((m) => m.id === id)) { get().toNewest(roomId); return true; }
+      try {
+        const { messages, older, newer } = await api.messagePage(roomId, `around=${encodeURIComponent(id)}`);
+        if (older !== undefined && newer !== undefined) {
+          set((st) => heldIn(st, roomId, (h) => heldAt(h, messages, older, newer)));
+          return here();
+        }
+        // an older server: back page by page
+        for (let n = 0; n < 60 && !here() && get().history[roomId] === 'more'; n++) {
+          const first = get().messages[roomId]?.[0]?.id;
+          await get().loadOlder(roomId);
+          if (get().messages[roomId]?.[0]?.id === first) break;
+        }
+      } catch {
+        return false;
+      }
+      return here();
+    },
+
+    reading(roomId) {
+      readers.set(roomId, (readers.get(roomId) ?? 0) + 1);
+      return () => {
+        const left = (readers.get(roomId) ?? 1) - 1;
+        if (left > 0) { readers.set(roomId, left); return; }
+        readers.delete(roomId);
+        if (get().messages[roomId]) set((st) => heldIn(st, roomId, closed));
+      };
     },
 
     async openDm(userId) {
@@ -674,7 +745,7 @@ export const useStore = create<State>((set, get) => {
       if (!body) return;
       const reply = get().replyTo[roomId] ?? null;
       const tmp = tmpMessage(roomId, body, reply);
-      set((st) => ({ messages: { ...st.messages, [roomId]: [...(st.messages[roomId] ?? []), tmp] }, replyTo: { ...st.replyTo, [roomId]: null } }));
+      set((st) => ({ ...heldIn(st, roomId, (h) => added(toNewest(h), tmp)), replyTo: { ...st.replyTo, [roomId]: null } }));
       await deliver(roomId, tmp, body, reply?.id);
     },
 
@@ -721,7 +792,7 @@ export const useStore = create<State>((set, get) => {
           }
           const { message } = sent ?? (await api.upload(roomId, payload, words));
           set((st) => ({
-            messages: { ...st.messages, [roomId]: upsertMessage(st.messages[roomId] ?? [], message) },
+            ...heldIn(st, roomId, (h) => added(toNewest(h), message)),
             rooms: sortRooms(st.rooms.map((r) => (r.id === roomId ? { ...r, lastMessage: message } : r))),
           }));
         } catch (e) {
@@ -755,7 +826,7 @@ export const useStore = create<State>((set, get) => {
 
     async retry(roomId, tmpId) {
       const p = get().pending[tmpId];
-      const tmp = get().messages[roomId]?.find((m) => m.id === tmpId);
+      const tmp = (get().newest[roomId] ?? get().messages[roomId])?.find((m) => m.id === tmpId);
       if (!p || !tmp) return;
       await deliver(roomId, tmp, p.text, p.replyTo);
     },
@@ -764,7 +835,7 @@ export const useStore = create<State>((set, get) => {
       set((st) => {
         const { [tmpId]: _p, ...pending } = st.pending;
         void _p;
-        return { pending, messages: { ...st.messages, [roomId]: (st.messages[roomId] ?? []).filter((m) => m.id !== tmpId) } };
+        return { pending, ...heldIn(st, roomId, (h) => without(h, tmpId)) };
       });
     },
 
@@ -772,7 +843,7 @@ export const useStore = create<State>((set, get) => {
       const room = get().rooms.find((r) => r.id === message.roomId);
       try {
         const { message: m } = await api.editMessage(message.id, seal(room, text.trim()));
-        set((st) => ({ editing: null, messages: { ...st.messages, [m.roomId]: upsertMessage(st.messages[m.roomId] ?? [], m) } }));
+        set((st) => ({ editing: null, ...heldIn(st, m.roomId, (h) => changed(h, m.id, () => m)) }));
       } catch (e) {
         get().showToast(errorText(e));
       }
@@ -790,7 +861,7 @@ export const useStore = create<State>((set, get) => {
       noteReaction(emoji);
       try {
         const { message: m } = await api.react(message.id, emoji);
-        set((st) => ({ messages: { ...st.messages, [m.roomId]: upsertMessage(st.messages[m.roomId] ?? [], m) } }));
+        set((st) => heldIn(st, m.roomId, (h) => changed(h, m.id, () => m)));
       } catch (e) {
         get().showToast(errorText(e));
       }
@@ -807,7 +878,7 @@ export const useStore = create<State>((set, get) => {
     async forward(message, roomId) {
       try {
         const { message: m } = await api.forward(message.id, roomId);
-        set((st) => ({ messages: st.messages[roomId] ? { ...st.messages, [roomId]: upsertMessage(st.messages[roomId]!, m) } : st.messages, rooms: sortRooms(st.rooms.map((r) => (r.id === roomId ? { ...r, lastMessage: m } : r))) }));
+        set((st) => ({ ...(st.messages[roomId] ? heldIn(st, roomId, (h) => added(h, m)) : {}), rooms: sortRooms(st.rooms.map((r) => (r.id === roomId ? { ...r, lastMessage: m } : r))) }));
         get().showToast('Forwarded');
       } catch (e) {
         get().showToast(errorText(e));

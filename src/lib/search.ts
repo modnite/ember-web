@@ -25,7 +25,25 @@ export function snippet(text: string, needle: string, width = 80): { before: str
  * Messages that contain `query`. The server searches the chats it can read. Sealed (end-to-end encrypted) chats are searched here, on the
  * messages already loaded in this browser, because only this browser can read them.
  */
-export async function searchMessages(query: string, rooms: Room[], loaded: Record<string, Message[]>, readable: (m: Message) => string | null, limit = 40): Promise<Hit[]> {
+/** A sealed chat can only be searched here: its newest 10,000 messages are read a page at a time and not kept. */
+async function wholeChat(roomId: string, held: Message[]): Promise<Message[]> {
+  const all = new Map<string, Message>(held.map((m) => [m.id, m]));
+  try {
+    let before = Number.MAX_SAFE_INTEGER;
+    for (let n = 0; n < 50; n++) {
+      const { messages } = await api.messagePage(roomId, `before=${before}`, 200);
+      for (const m of messages) all.set(m.id, m);
+      const oldest = messages[0]?.createdAt;
+      if (messages.length < 200 || oldest === undefined || oldest >= before) break;
+      before = before === oldest + 1 ? oldest : oldest + 1;
+    }
+  } catch {
+    /* no connection: what is held is searched */
+  }
+  return [...all.values()];
+}
+
+export async function searchMessages(query: string, rooms: Room[], loaded: Record<string, Message[]>, readable: (m: Message) => string | null, limit = 40, deep = false): Promise<Hit[]> {
   const needle = query.trim();
   if (needle.length < 2) return [];
   const byId = new Map<string, Hit>();
@@ -41,7 +59,7 @@ export async function searchMessages(query: string, rooms: Room[], loaded: Recor
   }
   for (const room of rooms) {
     if (!room.encrypted) continue;
-    for (const m of loaded[room.id] ?? []) {
+    for (const m of deep ? await wholeChat(room.id, loaded[room.id] ?? []) : (loaded[room.id] ?? [])) {
       if (m.deletedAt || byId.has(m.id)) continue;
       const text = readable(m);
       if (text !== null && at(text, needle) >= 0) byId.set(m.id, { message: m, room: { id: room.id, kind: room.kind, name: room.name }, text });
