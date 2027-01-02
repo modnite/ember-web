@@ -159,7 +159,8 @@ input::placeholder, textarea::placeholder { color: var(--h-hint); opacity: 1; }
 .chat-header .who .title { font-size: 19px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .chat-header .who .sub { font-size: 13px; color: var(--h-text-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .chat-header .who .sub.typing { color: var(--primary); }
-.messages { flex: 1; min-height: 0; position: relative; background-color: var(--wall-color, var(--chat-bg)); background-image: var(--wall-image, none); background-size: var(--wall-size, auto); padding: 8px 0; padding-left: var(--safe-left); padding-right: var(--safe-right); }
+/* The chat keeps the reader's place itself (ChatScreen), in every browser the same. */
+.messages { overflow-anchor: none; flex: 1; min-height: 0; position: relative; background-color: var(--wall-color, var(--chat-bg)); background-image: var(--wall-image, none); background-size: var(--wall-size, auto); padding: 8px 0; padding-left: var(--safe-left); padding-right: var(--safe-right); }
 .day { text-align: center; margin: 10px 0 6px; }
 .day span, .event { display: inline-block; color: var(--h-text-soft); font-size: 12.5px; padding: 3px 12px; }
 .event { display: block; margin: 8px 30px 4px; padding: 6px 0 0; border-top: 1px solid var(--h-sys-line); text-align: center; color: var(--h-typing); }

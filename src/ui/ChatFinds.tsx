@@ -73,7 +73,7 @@ export function ChatSearch({ room, onJump, onClose }: { room: Room; onJump: (id:
     let dead = false;
     const t = window.setTimeout(() => {
       const st = useStore.getState();
-      void searchMessages(q, [room], st.messages, (m) => { const d = st.text(m); return d.locked || d.failed ? null : d.text; }, 200).then((r) => { if (!dead) setHits(r.filter((h) => h.message.roomId === room.id).slice(0, 40)); });
+      void searchMessages(q, [room], st.messages, (m) => { const d = st.text(m); return d.locked || d.failed ? null : d.text; }, 200, true).then((r) => { if (!dead) setHits(r.filter((h) => h.message.roomId === room.id).slice(0, 40)); });
     }, 250);
     return () => { dead = true; window.clearTimeout(t); };
   }, [q, room]);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.0
+
+- A chat loads its newest messages only, and more as you scroll up. Messages far from where you are reading are put away again, so a long chat opens as fast as a short one.
+- Jumping to an old message or a search result goes straight there. The arrow brings you back to the newest message.
+
 ## 0.25.2
 
 - Messages show up sooner after their notification: a dead connection is noticed in seconds.

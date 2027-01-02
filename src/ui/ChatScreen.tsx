@@ -15,6 +15,7 @@ import { Avatar, Confirm, Drawer, Icon, IconButton, MenuItem, NudgeIcon, Pop, Sh
 import { ChatPins, ChatSearch, PinBar } from './ChatFinds';
 import { SharedMedia } from './SharedMedia';
 import { addFav } from '../lib/favourites';
+import { CHUNK, KEEP } from '../lib/held';
 import { keepSticker, sendSticker } from '../lib/stickers';
 import { quickReactions } from '../lib/emojiUse';
 import { isJumbo } from '../lib/emoji';
@@ -271,12 +272,14 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   const editing = store.editing?.roomId === roomId ? store.editing : null;
   const room = rooms.find((r) => r.id === roomId);
   const list = messages[roomId];
+  // Far back in the chat the newest messages are held, but not on screen.
+  const newest = useStore((s) => s.newest[roomId]);
+  const inPast = !!newest;
   const enterSends = usePrefs((s) => s.enterSends);
   const spell = usePrefs((s) => s.spellcheck);
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const lastCount = useRef(0);
   const [below, setBelow] = useState(false);
   // Scrolled up away from the newest message: a button takes you back down, as in the Android app.
   const [away, setAway] = useState(false);
@@ -318,7 +321,9 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   const [files, setFiles] = useState<File[]>([]);
   const [looking, setLooking] = useState<File[] | null>(null);
   const [recording, setRecording] = useState(false);
-  const record = (): void => { stick.current = true; const off = store.sayVoiceNotesOff(roomId); if (!off || room?.kind === 'group') setRecording(true); };
+  /** What I send goes to the end, also when I was reading far back. */
+  const followNow = (): void => { stick.current = true; store.toNewest(roomId); };
+  const record = (): void => { followNow(); const off = store.sayVoiceNotesOff(roomId); if (!off || room?.kind === 'group') setRecording(true); };
   const closeDrawer = useCallback(() => { setPanel(false); setAttach(false); }, []);
   const way = (label: string, icon: React.ReactNode, act: () => void): React.ReactNode => <button type="button" onClick={() => { setAttach(false); act(); }}><span>{icon}</span>{label}</button>;
   const input = useRef<HTMLTextAreaElement>(null);
@@ -368,21 +373,51 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   // trigger or a nudge lands below the fold and you have to scroll to see who nudged you.
   const recentEvents = events[roomId];
   const noticeKey = recentEvents && recentEvents.length ? recentEvents[recentEvents.length - 1]!.id : '';
-  useLayoutEffect(() => {
+  const lastId = useRef<string | null>(null);
+  /** The topmost message in view and where it stands, so it can be put back there when the chat changes above it. */
+  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const noteAnchor = useCallback(() => {
     const el = scroller.current;
-    if (!el || !list) return;
-    const added = list.length - lastCount.current;
-    const mineLast = list.length > 0 && list[list.length - 1]!.userId === me?.id;
-    if (lastCount.current === 0 || stick.current || (added > 0 && mineLast)) toBottom();
-    else if (added > 0) setBelow(true);
-    lastCount.current = list.length;
-  }, [list, me?.id, toBottom, noticeKey]);
+    if (!el) return;
+    const all = el.querySelectorAll<HTMLElement>('[data-id]');
+    const edge = el.getBoundingClientRect().top;
+    let lo = 0;
+    let hi = all.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (all[mid]!.getBoundingClientRect().bottom <= edge) lo = mid + 1;
+      else hi = mid;
+    }
+    const row = all[lo];
+    anchor.current = row ? { id: row.dataset.id!, top: row.getBoundingClientRect().top - edge } : null;
+  }, []);
+  const holdStill = useCallback(() => {
+    const el = scroller.current;
+    const row = anchor.current && el?.querySelector(`[data-id="${CSS.escape(anchor.current.id)}"]`);
+    if (!el || !row || !anchor.current) return;
+    const moved = row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.current.top;
+    if (Math.abs(moved) >= 1) el.scrollTop += moved;
+  }, []);
+  useLayoutEffect(() => {
+    if (!list) return;
+    const end = (newest ?? list).at(-1);
+    const came = end && end.id !== lastId.current;
+    if (lastId.current === null || (stick.current && !newest) || (came && end.userId === me?.id && !newest)) {
+      toBottom();
+      if (list.length >= KEEP + 2 * CHUNK) store.trim(roomId);
+    } else {
+      holdStill();
+      if (came) setBelow(true);
+    }
+    lastId.current = end?.id ?? '';
+  }, [list, newest, me?.id, toBottom, holdStill, noticeKey, roomId]);
+  useEffect(() => useStore.getState().reading(roomId), [roomId]);
   // A nudge while the reader is at the bottom scrolls it into view; while they are scrolled up it does
   // not drag them, which is the same rule messages follow.
   useLayoutEffect(() => {
     if (stick.current) toBottom();
   }, [noticeKey, toBottom]);
-  useEffect(() => { lastCount.current = 0; setBelow(false); setAway(false); }, [roomId]);
+  useEffect(() => { lastId.current = null; setBelow(false); setAway(false); }, [roomId]);
 
   // A link preview arrives after its message and makes the chat taller: stay at the newest message.
   useEffect(() => {
@@ -393,10 +428,11 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
       if (el.scrollHeight === tall) return;
       tall = el.scrollHeight;
       if (stick.current) toBottom();
+      else holdStill();
     });
     seen.observe(el, { childList: true, subtree: true });
     return () => seen.disconnect();
-  }, [roomId, toBottom]);
+  }, [roomId, toBottom, holdStill]);
 
   // When the keyboard opens the list shrinks: keep the newest message in view.
   useEffect(() => {
@@ -410,39 +446,50 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
     const el = scroller.current;
     if (!el) return;
     const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stick.current = gap < 120;
-    setAway(gap > 240);
+    stick.current = gap < 120 && !inPast;
+    setAway(gap > 240 || inPast);
     if (stick.current) setBelow(false);
-    if (el.scrollTop < 80 && history[roomId] === 'more') {
-      const before = el.scrollHeight;
-      void store.loadOlder(roomId).then(() => requestAnimationFrame(() => { el.scrollTop += el.scrollHeight - before; }));
-    }
+    noteAnchor();
+    // Near either end of what is held the next page comes in, and the far end goes.
+    const near = Math.max(600, el.clientHeight);
+    if (el.scrollTop < near && history[roomId] === 'more') void store.loadOlder(roomId);
+    if (inPast && gap < near) void store.loadNewer(roomId);
   };
-
+  const goToNewest = (): void => {
+    setBelow(false);
+    if (!inPast) { toBottom(true); return; }
+    followNow();
+  };
   const jump = useCallback((id: string) => {
-    const el = scroller.current?.querySelector(`[data-id="${CSS.escape(id)}"]`);
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const box = scroller.current;
+    const el = box?.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (!box || !el) return;
+    // Gliding past a whole part of the chat would load the next one on the way: only a short way is glided.
+    const far = Math.abs(el.getBoundingClientRect().top - box.getBoundingClientRect().top) > 2 * box.clientHeight;
+    el.scrollIntoView({ block: 'center', behavior: far ? 'auto' : 'smooth' });
+    noteAnchor();
     // The message lights up for a moment so the eye finds it.
-    el?.classList.add('flash');
-    window.setTimeout(() => el?.classList.remove('flash'), 1800);
-  }, []);
+    el.classList.add('flash');
+    window.setTimeout(() => el.classList.remove('flash'), 1800);
+  }, [noteAnchor]);
   const pendingJump = useStore((s) => s.pendingJump);
   const jumpList = useStore((s) => s.messages[roomId]);
-  const jumpHistory = useStore((s) => s.history[roomId]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pendingJump || pendingJump.roomId !== roomId || !jumpList) return;
-    if (jumpList.some((m) => m.id === pendingJump.id)) {
-      stick.current = false;
-      const id = pendingJump.id;
-      useStore.getState().setJump(null);
-      window.setTimeout(() => jump(id), 120);
-    } else if (jumpHistory === 'more') {
-      void useStore.getState().loadOlder(roomId);
-    } else if (jumpHistory === 'done') {
-      useStore.getState().setJump(null);
-      useStore.getState().showToast('That message is too far back to show here.');
+    const { id } = pendingJump;
+    const st = useStore.getState();
+    stick.current = false;
+    if (jumpList.some((m) => m.id === id)) {
+      st.setJump(null);
+      jump(id);
+      return;
     }
-  }, [pendingJump, jumpList, jumpHistory, roomId, jump]);
+    void st.goTo(roomId, id).then((there) => {
+      if (there || useStore.getState().pendingJump?.id !== id) return;
+      useStore.getState().setJump(null);
+      useStore.getState().showToast('That message could not be found.');
+    });
+  }, [pendingJump, jumpList, roomId, jump]);
 
   /** What the arrows of the viewer go through: the pictures and videos of the chat, or the documents if one of those was opened. */
   const inViewer = (open: string): RoomMediaItem[] => {
@@ -458,7 +505,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
   useEffect(() => { spokenTo.current = null; }, [roomId]);
   useEffect(() => {
     if (!readAloud) { hush(); spokenTo.current = null; return; }
-    const list = messages[roomId] ?? [];
+    const list = newest ?? messages[roomId] ?? [];
     if (list.length === 0) return;
     if (spokenTo.current === null) { spokenTo.current = list[list.length - 1]!.id; return; }
     const at = list.findIndex((m) => m.id === spokenTo.current);
@@ -471,7 +518,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
       const name = m.user?.displayName ?? room?.members.find((u) => u.id === m.userId)?.displayName ?? 'Someone';
       say(`${name} says: ${strip(dec.text)}`);
     }
-  }, [messages, roomId, readAloud, meId, room]);
+  }, [messages, newest, roomId, readAloud, meId, room]);
   useEffect(() => () => hush(), []);
   const peer = room ? roomPeer(room, meId) : undefined;
   const reads = room?.reads ?? [];
@@ -487,11 +534,12 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
     for (const e of roomEvents ?? []) {
       let at = -1;
       for (let i = 0; i < times.length; i++) if (times[i]! <= e.at) at = i;
-      if (at < 0) before.push(e);
-      else after.set(at, [...(after.get(at) ?? []), e]);
+      // those from outside the part that is shown belong to what is not shown
+      if (at < 0) { if (history[roomId] === 'done' || times.length === 0) before.push(e); }
+      else if (at < times.length - 1 || !inPast) after.set(at, [...(after.get(at) ?? []), e]);
     }
     return { before, after };
-  }, [roomEvents, list]);
+  }, [roomEvents, list, history, roomId, inPast]);
 
   const rows = useMemo(() => {
     if (!list || !room) return [];
@@ -546,7 +594,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
     const picked = files;
     setDraft('');
     setFiles([]);
-    stick.current = true;
+    followNow();
     if (editing) {
       await store.edit(editing, text);
       return;
@@ -662,7 +710,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
       ) : null}
       <div className="over-chat"><PinBar room={room} onShow={(id) => store.setJump({ roomId, id })} /></div>
 
-      <div className="messages scroll" ref={scroller} onScroll={onScroll} onLoadCapture={() => { if (stick.current) toBottom(); }} role="log" aria-live="off" aria-label={`Messages with ${title}`}>
+      <div className="messages scroll" ref={scroller} onScroll={onScroll} onLoadCapture={() => { if (stick.current) toBottom(); else holdStill(); }} role="log" aria-live="off" aria-label={`Messages with ${title}`}>
         {history[roomId] === 'loading' ? <div className="older">Loading…</div> : null}
         {notices.before.map((e) => <div key={e.id} className="event">{e.text}</div>)}
         {rows.map(({ m, first, newDay, status, quoteText }, rowIndex) => (
@@ -671,7 +719,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
             {voiceless(m) === null ? <div className="event" data-id={m.id}>{`${m.user?.displayName ?? 'Someone'} sent a voice note. You have voice notes turned off.`}</div> : <Bubble m={voiceless(m)!} room={room} meId={meId} mine={m.userId === meId} first={first} says={first && (room.kind === 'group' || says) ? (m.userId === meId ? 'You say:' : `${m.user?.displayName ?? 'Someone'} says:`) : ''} text={decrypted(m)} quoteText={quoteText} status={status}
               selected={picked.includes(m.id)} selecting={picked.length > 0} onPick={(x) => setPicked((p) => (p.includes(x.id) ? p : [...p, x.id]))} onToggle={(x) => setPicked((p) => (p.includes(x.id) ? p.filter((i) => i !== x.id) : [...p, x.id]))}
               onReply={(x) => { store.setReply(roomId, x); input.current?.focus(); }} onQuickForward={(x) => setFwd([x])}
-              onMenu={(x, px, py) => setMenu({ m: x, x: px, y: py })} onOpenMedia={setViewer} onJump={jump} onRetry={(x) => void store.retry(roomId, x.id)} onDiscard={(x) => store.discard(roomId, x.id)} onReact={(x, e) => void store.react(x, e)} />}
+              onMenu={(x, px, py) => setMenu({ m: x, x: px, y: py })} onOpenMedia={setViewer} onJump={(id) => store.setJump({ roomId, id })} onRetry={(x) => void store.retry(roomId, x.id)} onDiscard={(x) => store.discard(roomId, x.id)} onReact={(x, e) => void store.react(x, e)} />}
             {(notices.after.get(rowIndex) ?? []).map((e) => <div key={e.id} className="event">{e.text}</div>)}
           </div>
         ))}
@@ -679,8 +727,8 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
         {below || away ? (
           <div className="new-below-wrap">
             {below
-              ? <button type="button" className="new-below" onClick={() => { toBottom(true); setBelow(false); }}>New messages</button>
-              : <button type="button" className="new-below round" aria-label="Latest messages" title="Latest messages" onClick={() => toBottom(true)}><Icon name="down" /></button>}
+              ? <button type="button" className="new-below" onClick={goToNewest}>New messages</button>
+              : <button type="button" className="new-below round" aria-label="Latest messages" title="Latest messages" onClick={goToNewest}><Icon name="down" /></button>}
           </div>
         ) : null}
       </div>
@@ -737,7 +785,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
                   enterKeyHint={enterSends ? 'send' : 'enter'}
                   onChange={(e) => { setDraft(e.target.value); setCaret(e.target.selectionStart); setMentionIdx(0); grow(e.target); if (e.target.value) store.typingNow(roomId); }}
                   onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                  onFocus={() => { stick.current = true; setPanel(false); setAttach(false); window.setTimeout(() => toBottom(), 250); }}
+                  onFocus={() => { setPanel(false); setAttach(false); if (!inPast) { stick.current = true; window.setTimeout(() => toBottom(), 250); } }}
                   onKeyDown={(e) => {
                     if (mentionOptions.length > 0) {
                       if (e.key === 'ArrowDown') { e.preventDefault(); setMentionIdx((i) => (i + 1) % mentionOptions.length); return; }
@@ -779,7 +827,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
               </div>
             </div>
           ) : (
-            <MediaPanel onEmoji={insertEmoji} onSticker={(x) => { setPanel(false); stick.current = true; sendSticker(roomId, x).catch((e: Error) => store.showToast(e.message)); }} onSend={(file) => { setPanel(false); stick.current = true; void sendFiles(roomId, [file]); }} />
+            <MediaPanel onEmoji={insertEmoji} onSticker={(x) => { setPanel(false); followNow(); sendSticker(roomId, x).catch((e: Error) => store.showToast(e.message)); }} onSend={(file) => { setPanel(false); stick.current = true; void sendFiles(roomId, [file]); }} />
           )}
         </Drawer>
         <input ref={picker} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
@@ -818,7 +866,7 @@ export function ChatScreen({ roomId, onBack, onClose, wide, active = true }: { r
       ) : null}
       {fwd ? <ForwardTo messages={fwd} onClose={() => { setFwd(null); setPicked([]); }} /> : null}
       {del ? <Confirm title={del.length > 1 ? `Delete ${del.length} messages?` : 'Delete this message?'} yes="Delete" danger onYes={() => { for (const d of del) void store.remove(d); setPicked([]); }} onClose={() => setDel(null)} /> : null}
-      {looking ? <SendScreen first={looking} caption={draft} onClose={(words) => { setLooking(null); setDraft(words); }} onSend={(out, words, quality) => { setLooking(null); setDraft(''); stick.current = true; void sendFiles(roomId, out, words, quality); }} /> : null}
+      {looking ? <SendScreen first={looking} caption={draft} onClose={(words) => { setLooking(null); setDraft(words); }} onSend={(out, words, quality) => { setLooking(null); setDraft(''); followNow(); void sendFiles(roomId, out, words, quality); }} /> : null}
       {viewer ? <MediaViewer roomId={roomId} items={inViewer(viewer)} start={viewer} onClose={() => setViewer(null)} onShow={(id) => { setViewer(null); jump(id); }} /> : null}
       {info ? <RoomInfo room={room} onClose={() => setInfo(false)} onLeft={onClose} onShared={() => { setInfo(false); setFinding('shared'); }} /> : null}
     </div>
